@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Striptease</title>
+<meta name="claude:search" content="Generator for 3D printable LED strip holders. Pick a strip, length, light angle, screw holes and a snap-on diffuser, see the result in a rotating 3D preview on a yellow stage, and download STL files. An OpenSCAD customizer or configurator that runs in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<main>
+  <section class="stage" aria-label="Preview">
+    <header>
+      <h1>Striptease</h1>
+      <div class="segments" role="group" aria-label="View">
+        <button type="button" id="view-mounted" aria-pressed="true">Mounted</button>
+        <button type="button" id="view-plate" aria-pressed="false">On the printer</button>
+      </div>
+    </header>
+    <div id="viewer"></div>
+    <label id="diffuser-toggle" hidden><input type="checkbox" id="show-diffuser" checked> Show diffuser</label>
+    <p id="status" role="status">Loading the preview…</p>
+    <dl id="sizes" hidden>
+      <div><dt>Length</dt><dd id="size-length"></dd></div>
+      <div><dt>Holder width</dt><dd id="size-width"></dd></div>
+      <div><dt>Holder height</dt><dd id="size-height"></dd></div>
+      <div><dt>Diffuser face</dt><dd id="size-face"></dd></div>
+    </dl>
+  </section>
+  <form id="settings" autocomplete="off">
+    <div id="fields"></div>
+    <footer>
+      <button type="button" class="quiet" id="reset">Reset to defaults</button>
+      <p>Free software under the <a href="LICENSE.txt">GPL, version 3 or later</a>. Everything is generated in your browser with OpenSCAD.</p>
+    </footer>
+  </form>
+</main>
+<div class="actions">
+  <p id="message" role="alert"></p>
+  <button type="button" id="download-holder" disabled>Download holder</button>
+  <button type="button" id="download-diffuser" disabled>Download diffuser</button>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
