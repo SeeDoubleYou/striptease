@@ -167,6 +167,15 @@ for (const profile of options("profile")) {
   });
 }
 
+test("a long rounded diffuser is split into equal pieces", async () => {
+  const height = async (custom_length) => {
+    const { stl } = await render({ diffuser_shape: "round", custom_length, round_piece_length: 175 }, "diffuser");
+    return bounds(readStl(stl))[2][1];
+  };
+  assert.ok(Math.abs(await height(170) - 170) < 0.01);
+  assert.ok(Math.abs(await height(400) - 400 / 3) < 0.01);
+});
+
 test("connected pieces lock together without overlapping", async () => {
   for (const angle of ANGLES) for (const custom_strip_width of [4, 10, 30]) for (const connector_clearance of [0.05, 0.5]) {
     const overlap = async (gap) => {

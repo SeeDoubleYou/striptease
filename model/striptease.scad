@@ -55,7 +55,7 @@ screw_diameter = 3.4; // [2:0.1:5]
 screw_head_diameter = 6.5; // [4:0.1:10]
 
 /* [Diffuser] */
-// Shape of the diffuser
+// Shape of the diffuser. The rounded one prints standing on its end, so it needs no supports. Add a brim in the slicer.
 diffuser_shape = "flat"; // [flat:Flat, round:Rounded]
 // Diffuser printing material
 diffuser_material = "white"; // [white:White PLA or PETG, translucent:Translucent PLA or PETG]
@@ -67,6 +67,11 @@ custom_diffuser_thickness = 1; // [0.4:0.1:4]
 light_gap = 8; // [6:0.5:25]
 // Space between strip and diffuser. More space hides the separate LEDs but makes the holder larger.
 slim_light_gap = 2; // [1:0.5:20]
+
+// How far the rounded diffuser bulges out, as a share of its width. 50% is a half circle.
+roundness = 40; // [15:5:50]
+// Longest rounded diffuser to print in one piece. A longer one is split into equal pieces that stand on one plate.
+round_piece_length = 175; // [50:5:300]
 
 /* [Fit and strength] */
 // Holder wall thickness
@@ -131,6 +136,7 @@ face = diffusion == "custom" ? custom_diffuser_thickness
 
 is_corner = profile == "corner";
 is_flat = profile == "flat";
+is_round = diffuser_shape == "round";
 
 // Cross-section of the block and the flat profile, before tilting. x runs
 // across the strip, y away from the wall.
@@ -144,7 +150,9 @@ snap_inset = 1.2; // height of the ridge above the end of the leg
 screw_seat = 0.8; // material under the narrow end of the countersink
 screw_cone = (screw_head_diameter - screw_diameter) / 2;
 screw_room = screw_head_diameter + 0.4;
-floor_thickness = screw_holes ? screw_seat + screw_cone : is_flat ? 1.6 : 2;
+has_connector = left_end != "plain" || right_end != "plain";
+// A connector is as thick as the floor, so it needs a thicker one.
+floor_thickness = max(is_flat ? 1.6 : 2, screw_holes ? screw_seat + screw_cone : 0, has_connector ? 3 : 0);
 
 // Screw heads have to pass through the channel, also with a narrow strip.
 pocket_width = max(strip_width + 2 * strip_clearance, screw_holes && !is_corner ? screw_room : 0);
@@ -179,7 +187,7 @@ screw_lean = block_tilt - screw_angle;
 // the platform at most 45 degrees from the long leg, and mirrored for more.
 // u runs along the platform and v along the light, both from the outer corner.
 slope = min(corner_tilt, 90 - corner_tilt);
-leg_wall = screw_holes ? max(wall, screw_seat + screw_cone) : wall;
+leg_wall = max(wall, screw_holes ? screw_seat + screw_cone : 0, has_connector ? 2 : 0);
 platform = 1.2; // thickness
 hook_wall = 1.2; // least material outside a hook
 corner_chamfer = 1; // clears paint and sealant in the corner of the room
@@ -204,7 +212,7 @@ short_leg = opening_v / cos(slope);
 
 // Sizes of the chosen profile.
 diffuser_width = is_corner ? opening_width : outer_width;
-face_height = diffuser_shape == "flat" ? face : diffuser_width / 2 * sin(45);
+face_height = is_round ? diffuser_width * roundness / 100 : face;
 body_width = is_corner ? (corner_tilt > 45 ? short_leg : long_leg)
     : block_width;
 body_height = is_corner ? (corner_tilt > 45 ? long_leg : short_leg) : block_height;
@@ -212,10 +220,14 @@ body_left = is_corner ? -body_width : block_left;
 // Lying on its short leg, every sloped face of a corner prints without supports.
 print_width = is_corner ? short_leg : body_width;
 
-// Connector: a dovetail as thick as the part of the holder that lies on the
-// bed, so it prints flat. Press the piece with the slot down onto the tab.
-tab_length = 6;
-tab_width = min(8, is_corner ? short_leg / 2 : pocket_width - 1);
+// Connector: a wide tab with a head that hooks behind shoulders in the slot. It
+// is part of the side of the holder that lies on the bed, so it prints flat.
+// Press the piece with the slot down onto the tab.
+tab_length = length_mode == "custom" ? min(12, custom_length / 2 - 7) : 12;
+tab_hook = 1.5; // how far the head is wider than the neck, on each side
+// In a corner the tab fills the short leg between the long leg and the rim.
+tab_from = is_corner ? leg_wall + 1 : 0.3;
+tab_width = (is_corner ? (opening_v - hook) / cos(slope) - 1 : slot_width - 0.3) - tab_from;
 tab_thickness = is_corner ? leg_wall : floor_thickness;
 left_extra = parts != "diffuser" && left_end == "tab" ? tab_length : 0;
 right_extra = parts != "diffuser" && right_end == "tab" ? tab_length : 0;
@@ -226,7 +238,7 @@ function longest_at(a, w) = min(
     a == 90 ? 1e6 : (bed_width - w * sin(a)) / cos(a),
     a == 0 ? 1e6 : (bed_depth - w * cos(a)) / sin(a));
 part_width = parts == "diffuser" ? diffuser_width
-    : parts == "holder" ? print_width : max(print_width, diffuser_width);
+    : parts == "holder" || is_round ? print_width : max(print_width, diffuser_width);
 straight_angle = bed_width >= bed_depth ? 0 : 90;
 diagonal_lengths = [for (a = [0:90]) longest_at(a, part_width)];
 diagonal_angle = search(max(diagonal_lengths), diagonal_lengths)[0];
@@ -236,7 +248,7 @@ length_wanted = length_mode == "custom" ? custom_length
     : floor(max(diagonal_lengths) - extra);
 fits_straight = length_wanted + extra <= longest_at(straight_angle, part_width);
 print_angle = fits_straight ? straight_angle : diagonal_angle;
-fits = length_wanted + extra <= max(diagonal_lengths);
+fits = length_wanted + extra <= max(diagonal_lengths) || (parts == "diffuser" && is_round);
 part_length = max(10, length_wanted);
 
 module block_profile() {
@@ -273,29 +285,30 @@ module block_diffuser_profile() {
 }
 
 // The visible part of the diffuser, from `left` and standing on y = `base`. The
-// legs are at inside_left and inside_right. The rounded face is a half circle
-// with a flat top: it prints on that top, and flatter curves would need supports.
+// legs are at inside_left and inside_right.
 module diffuser_face(left, width, inside_left, inside_right, base) {
-    if (diffuser_shape == "flat") translate([left, base]) square([width, face]);
-    else translate([left + width / 2, base]) difference() {
-        dome(width);
-        // Hollow, narrowing at 45 degrees toward the legs.
+    if (!is_round) translate([left, base]) square([width, face]);
+    else translate([left, base]) difference() {
+        translate([width / 2, 0]) arc(width);
+        // Hollow with an even wall, open between the legs.
         intersection() {
             offset(delta = -face) union() {
-                dome(width);
-                translate([-width / 2, -width]) square([width, width + 0.01]);
+                translate([width / 2, 0]) arc(width);
+                translate([0, -width]) square([width, width + 0.01]);
             }
-            translate([-left - width / 2, 0]) polygon([
-                [inside_left, -1], [inside_right, -1], [inside_right, 0],
-                [inside_right + width, width], [inside_left - width, width], [inside_left, 0]]);
+            union() {
+                translate([0, face]) square(width);
+                translate([inside_left - left, -1]) square([inside_right - inside_left, width]);
+            }
         }
     }
 }
 
-module dome(width) {
-    polygon([
-        for (a = [0:5:45]) width / 2 * [cos(a), sin(a)],
-        for (a = [135:5:180]) width / 2 * [cos(a), sin(a)]]);
+// Circle segment standing on y = 0.
+module arc(width) {
+    radius = (width * width / 4 + face_height * face_height) / (2 * face_height);
+    half = roundness == 50 ? 90 : asin(width / 2 / radius);
+    polygon([for (i = [-24:24]) [radius * sin(i / 24 * half), face_height - radius + radius * cos(i / 24 * half)]]);
 }
 
 // Diamond with 45 degree flanks, so it prints without supports.
@@ -356,7 +369,7 @@ module diffuser_profile() {
     else rotate(block_tilt) block_diffuser_profile();
 }
 
-screw_inset = min(15, part_length / 2);
+screw_inset = min(has_connector ? 24 : 15, part_length / 2);
 screw_count = part_length < 60 ? 1 : ceil((part_length - 2 * screw_inset) / 150) + 1;
 screw_positions = [for (i = [0:screw_count - 1]) screw_count == 1 ? part_length / 2
     : screw_inset + i * (part_length - 2 * screw_inset) / (screw_count - 1)];
@@ -374,17 +387,20 @@ module screw_bore(x, z, depth, lean = 0) {
     }
 }
 
-// The dovetail seen from above, pointing up from the end of the holder.
+// The tab seen from above, pointing up from the end of the holder.
 module tab_shape() {
-    polygon([[-tab_width * 0.3, -0.5], [tab_width * 0.3, -0.5], [tab_width * 0.3, 0],
-        [tab_width / 2, tab_length], [-tab_width / 2, tab_length], [-tab_width * 0.3, 0]]);
+    neck = tab_width / 2 - tab_hook;
+    head = tab_width / 2;
+    right = [[neck, -0.5], [neck, tab_length - 5], [head, tab_length - 5 + tab_hook],
+        [head, tab_length - 1], [head - 1, tab_length]];
+    polygon(concat(right, [for (i = [4:-1:0]) [-right[i][0], right[i][1]]]));
 }
 
 // Puts a shape at one end of the holder, on the side that is printed on the
 // bed. For a corner this is the short leg, before mirroring.
 module at_end(right, thickness) {
     translate([0, 0, right ? part_length : 0]) mirror([0, 0, right ? 0 : 1])
-        if (is_corner) translate([-thickness, short_leg * 0.45, 0])
+        if (is_corner) translate([-thickness, tab_from + tab_width / 2, 0])
             rotate([90, 0, 90]) linear_extrude(thickness) children();
         else translate([outer_width / 2 * cos(block_tilt) - floor_thickness * sin(block_tilt), thickness, 0])
             rotate([90, 0, 0]) linear_extrude(thickness) children();
@@ -393,9 +409,22 @@ module at_end(right, thickness) {
 module tabs() {
     for (right = [false, true]) if ((right ? right_end : left_end) == "tab")
         at_end(right, tab_thickness) tab_shape();
+    // In a corner, the hollow behind the platform leaves room for a thick rib on
+    // the tab. It starts inside the holder, joined to the short leg.
+    if (is_corner) intersection() {
+        for (right = [false, true]) if ((right ? right_end : left_end) == "tab")
+            at_end(right, long_leg) union() {
+                tab_shape();
+                translate([-tab_width / 2 + tab_hook, -8]) square([tab_width - 2 * tab_hook, 8]);
+            }
+        translate([0, 0, -20]) linear_extrude(part_length + 40) difference() {
+            translate([-long_leg, leg_wall]) square([long_leg, short_leg]);
+            rotate(slope) translate([-long_leg, platform_v - platform - 0.3]) square(2 * long_leg);
+        }
+    }
 }
 
-// Cut deeper than the tab is thick, for a tilted block with material above it.
+// Cut slightly deeper than the tab, as a tilted block has material above it.
 module slots() {
     for (right = [false, true]) if ((right ? right_end : left_end) == "slot")
         translate(is_corner ? [1, 0, 0] : [0, -1, 0]) at_end(right, tab_thickness + 1.2)
@@ -447,9 +476,25 @@ module holder_print() {
     }
 }
 
+// Rounded diffusers stand on their end, in a grid around the middle of the bed.
+module round_print() {
+    count = ceil(part_length / round_piece_length);
+    columns = ceil(sqrt(count));
+    rows = ceil(count / columns);
+    depth = face_height + (is_corner ? hook : leg_length);
+    for (i = [0:count - 1])
+        translate([(i % columns - (columns - 1) / 2) * (diffuser_width + 10),
+            (floor(i / columns) - (rows - 1) / 2) * (depth + 10), 0])
+            linear_extrude(part_length / count, convexity = 6)
+                if (is_corner) translate([-opening_left - opening_width / 2, -opening_v + (depth - 2 * face_height) / 2])
+                    corner_diffuser_profile();
+                else translate([-outer_width / 2, -rim + (depth - 2 * face_height) / 2]) block_diffuser_profile();
+}
+
 module diffuser_print() {
+    if (is_round) round_print();
     // Face down.
-    on_bed(0) linear_extrude(part_length, convexity = 6) rotate(180)
+    else on_bed(0) linear_extrude(part_length, convexity = 6) rotate(180)
         if (is_corner) translate([-opening_left - opening_width / 2, -opening_v - face_height])
             corner_diffuser_profile();
         else translate([-outer_width / 2, -rim - face_height]) block_diffuser_profile();

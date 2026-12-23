@@ -71,7 +71,7 @@ async function updatePreview(viewer) {
       viewer.setDiffuserVisible(!toggled || $("show-diffuser").checked);
       viewer.show(kinds.map((kind, i) => ({ kind, stl: list[i].stl.buffer })), {
         plate, info,
-        framingKey: `${plate}/${settings.parts}/${settings.profile}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
+        framingKey: `${plate}/${settings.parts}/${settings.profile}/${settings.left_end}/${settings.right_end}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
       });
       showSizes(settings);
       showStatus("");

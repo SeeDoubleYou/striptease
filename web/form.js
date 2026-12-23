@@ -21,12 +21,14 @@ const VISIBLE = {
   screw_diameter: (v) => v.parts !== "diffuser" && v.screw_holes,
   screw_head_diameter: (v) => v.parts !== "diffuser" && v.screw_holes,
   diffuser_material: (v) => v.parts !== "holder" && v.diffusion !== "custom",
+  roundness: (v) => v.parts !== "holder" && v.diffuser_shape === "round",
+  round_piece_length: (v) => v.parts !== "holder" && v.diffuser_shape === "round",
   diffuser_shape: (v) => v.parts !== "holder",
   diffusion: (v) => v.parts !== "holder",
   custom_diffuser_thickness: (v) => v.parts !== "holder" && v.diffusion === "custom",
 };
 
-const unit = (name) => (name.endsWith("tilt") ? "°" : "mm");
+const unit = (name) => (name.endsWith("tilt") ? "°" : name === "roundness" ? "%" : "mm");
 
 export function defaults(parameters) {
   return Object.fromEntries(parameters.map(({ name, value }) => [name, value]));
