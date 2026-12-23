@@ -45,6 +45,8 @@ for (const file of (await readdir(app)).filter((name) => /\.(js|html)$/.test(nam
   await writeFile(`${app}/${file}`, text.replaceAll('"./vendor/', `"${file.endsWith(".html") ? "./" : "../"}${vendorName}/`));
 }
 await rename(`${app}/index.html`, `${dist}/index.html`);
+// Apps remember the address of the preview image, so it must not change.
+await rename(`${app}/share.png`, `${dist}/share.png`);
 const appName = await addHash("app");
 const page = await readFile(`${dist}/index.html`, "utf8");
 await writeFile(`${dist}/index.html`, page.replace('href="style.css"', `href="${appName}/style.css"`)

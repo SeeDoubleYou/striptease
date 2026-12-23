@@ -23,3 +23,14 @@ test("the page only loads files from folders named after their contents", async 
     for (const [, path] of code.matchAll(/from "(\.[^"]+)"/g)) await access(`${root}/dist/${app}/${path}`);
   }
 });
+
+test("the preview image for shared links is where the page says it is", async () => {
+  const page = await readFile(`${root}/dist/index.html`, "utf8");
+  const property = (name) => page.match(new RegExp(`<meta property="${name}" content="([^"]+)"`))[1];
+  const site = property("og:url");
+  assert.ok(property("og:image").startsWith(site));
+  const image = await readFile(`${root}/dist/${property("og:image").slice(site.length)}`);
+  // The size is at a fixed place in the header of a PNG file.
+  assert.equal(image.readUInt32BE(16), Number(property("og:image:width")));
+  assert.equal(image.readUInt32BE(20), Number(property("og:image:height")));
+});
