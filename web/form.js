@@ -5,6 +5,9 @@ export const PREVIEWED = ["profile", "diffuser_shape"];
 
 // Fields that only matter for certain values of other fields.
 const VISIBLE = {
+  left_end: (v) => v.parts !== "diffuser",
+  right_end: (v) => v.parts !== "diffuser",
+  connector_clearance: (v) => v.parts !== "diffuser" && [v.left_end, v.right_end].includes("slot"),
   tilt: (v) => v.profile === "block",
   corner_tilt: (v) => v.profile === "corner",
   light_gap: (v) => v.profile === "block",

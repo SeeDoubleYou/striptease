@@ -87,7 +87,7 @@ for (const printer of options("printer")) {
       const lengths = {};
       for (const length_mode of ["bed", "diagonal"]) {
         for (const part of ["holder", "diffuser"]) {
-          const info = await checkPart({ printer, profile, length_mode, tilt: 30, corner_tilt: 35 }, part);
+          const info = await checkPart({ printer, profile, left_end: "tab", right_end: "slot", length_mode, tilt: 30, corner_tilt: 35 }, part);
           assert.equal(info.fits, true);
           lengths[length_mode] = info.length;
         }
@@ -105,7 +105,7 @@ for (const profile of options("profile")) test(`extreme values of every number o
   for (const { name, type, min, max } of parameters) {
     if (type !== "number") continue;
     for (const value of [min, max]) {
-      const values = { profile, printer: "custom", diffusion: "custom", screw_holes: true, tilt: 10, [name]: value };
+      const values = { profile, left_end: "slot", right_end: "tab", printer: "custom", diffusion: "custom", screw_holes: true, tilt: 10, [name]: value };
       for (const part of ["holder", "diffuser"]) {
         await checkPart(values, part).catch((error) => assert.fail(`${name}=${value} ${part}: ${error.message}`));
       }
@@ -166,6 +166,25 @@ for (const profile of options("profile")) {
     }
   });
 }
+
+test("connected pieces lock together without overlapping", async () => {
+  for (const angle of ANGLES) for (const custom_strip_width of [4, 10, 30]) for (const connector_clearance of [0.05, 0.5]) {
+    const overlap = async (gap) => {
+      const probe = `${source}
+        translate([-200, -200, 0]) cube(1);
+        intersection() { holder(); translate([0, 0, part_length + ${gap}]) holder(); }`;
+      const values = {
+        ...angle, custom_strip_width, connector_clearance, custom_length: 40,
+        left_end: "slot", right_end: "tab", screw_holes: true,
+      };
+      return volume(readStl((await render(values, "none", probe)).stl)) - 1;
+    };
+    const label = JSON.stringify({ ...angle, custom_strip_width, connector_clearance });
+    assert.ok(await overlap(0) < 0.01, `overlaps: ${label}`);
+    // Pulled apart, the dovetail has to catch.
+    assert.ok(await overlap(3.5) > 0.05, `slides out: ${label}`);
+  }
+});
 
 function volume(triangles) {
   return triangles.reduce((sum, [a, b, c]) => sum + (

@@ -25,6 +25,7 @@ width, pick the parts you want, and export them for printing.
 - **Angle:** the tilt of the light, so the holder can aim the strip (for example
   45° under a cabinet). Sensible defaults, or a custom value.
 - **Mounting:** flat surfaces for double-sided tape, with optional screw holes.
+- **Connectors:** a tab or a slot on each end, to join pieces into a longer run.
 - **Diffuser:** levels of diffusion based on the printing material.
 - **Export selection:** any combination of these parts, each with or without a
   diffuser:

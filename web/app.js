@@ -115,7 +115,9 @@ async function download(part) {
     const { stl, info: made } = (await renderParts([part], values))[part];
     const strip = values.strip === "custom" ? `${made.stripWidth}mm-strip` : values.strip.replaceAll("_", "-");
     const angle = { block: values.tilt, flat: 0, corner: values.corner_tilt }[values.profile];
-    const filename = `striptease-${values.profile}-${part}-${strip}-${Math.round(made.length)}mm-${angle}deg.stl`;
+    const { left_end: left, right_end: right } = values;
+    const ends = part === "holder" && (left !== "plain" || right !== "plain") ? `-${left}-${right}` : "";
+    const filename = `striptease-${values.profile}-${part}-${strip}-${Math.round(made.length)}mm-${angle}deg${ends}.stl`;
     await saveFile(filename, stl);
     showMessage(`Saved ${filename}`, true);
   } catch (error) {

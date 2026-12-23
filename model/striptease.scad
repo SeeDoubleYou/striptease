@@ -34,6 +34,12 @@ custom_bed_depth = 220; // [100:1:600]
 // Space to keep free along the bed edges
 bed_margin = 3; // [0:0.5:20]
 
+/* [Connectors] */
+// Left end. A tab locks into the slot of the next piece, to build a longer run.
+left_end = "plain"; // [plain:Plain, tab:Tab, slot:Slot]
+// Right end
+right_end = "plain"; // [plain:Plain, tab:Tab, slot:Slot]
+
 /* [Light angle] */
 // Tilt of the light. At 0° it shines straight away from the back.
 tilt = 0; // [0:1:45]
@@ -67,6 +73,8 @@ slim_light_gap = 2; // [1:0.5:20]
 wall = 1.6; // [1.2:0.1:4]
 // Gap on each side of the snap fit. Increase it if the diffuser is too tight.
 snap_clearance = 0.15; // [0.05:0.05:0.5]
+// Gap around the connector tab. Increase it if pieces do not slide together.
+connector_clearance = 0.15; // [0.05:0.05:0.5]
 
 /* [Hidden] */
 // "holder" or "diffuser" renders one part, laid out for printing. The web page
@@ -204,6 +212,15 @@ body_left = is_corner ? -body_width : block_left;
 // Lying on its short leg, every sloped face of a corner prints without supports.
 print_width = is_corner ? short_leg : body_width;
 
+// Connector: a dovetail as thick as the part of the holder that lies on the
+// bed, so it prints flat. Press the piece with the slot down onto the tab.
+tab_length = 6;
+tab_width = min(8, is_corner ? short_leg / 2 : pocket_width - 1);
+tab_thickness = is_corner ? leg_wall : floor_thickness;
+left_extra = parts != "diffuser" && left_end == "tab" ? tab_length : 0;
+right_extra = parts != "diffuser" && right_end == "tab" ? tab_length : 0;
+extra = left_extra + right_extra;
+
 // Longest part of width w on the bed, turned by angle a from the bed's x axis.
 function longest_at(a, w) = min(
     a == 90 ? 1e6 : (bed_width - w * sin(a)) / cos(a),
@@ -215,11 +232,11 @@ diagonal_lengths = [for (a = [0:90]) longest_at(a, part_width)];
 diagonal_angle = search(max(diagonal_lengths), diagonal_lengths)[0];
 
 length_wanted = length_mode == "custom" ? custom_length
-    : length_mode == "bed" ? max(bed_width, bed_depth)
-    : floor(max(diagonal_lengths));
-fits_straight = length_wanted <= longest_at(straight_angle, part_width);
+    : length_mode == "bed" ? max(bed_width, bed_depth) - extra
+    : floor(max(diagonal_lengths) - extra);
+fits_straight = length_wanted + extra <= longest_at(straight_angle, part_width);
 print_angle = fits_straight ? straight_angle : diagonal_angle;
-fits = length_wanted <= max(diagonal_lengths);
+fits = length_wanted + extra <= max(diagonal_lengths);
 part_length = max(10, length_wanted);
 
 module block_profile() {
@@ -357,17 +374,53 @@ module screw_bore(x, z, depth, lean = 0) {
     }
 }
 
+// The dovetail seen from above, pointing up from the end of the holder.
+module tab_shape() {
+    polygon([[-tab_width * 0.3, -0.5], [tab_width * 0.3, -0.5], [tab_width * 0.3, 0],
+        [tab_width / 2, tab_length], [-tab_width / 2, tab_length], [-tab_width * 0.3, 0]]);
+}
+
+// Puts a shape at one end of the holder, on the side that is printed on the
+// bed. For a corner this is the short leg, before mirroring.
+module at_end(right, thickness) {
+    translate([0, 0, right ? part_length : 0]) mirror([0, 0, right ? 0 : 1])
+        if (is_corner) translate([-thickness, short_leg * 0.45, 0])
+            rotate([90, 0, 90]) linear_extrude(thickness) children();
+        else translate([outer_width / 2 * cos(block_tilt) - floor_thickness * sin(block_tilt), thickness, 0])
+            rotate([90, 0, 0]) linear_extrude(thickness) children();
+}
+
+module tabs() {
+    for (right = [false, true]) if ((right ? right_end : left_end) == "tab")
+        at_end(right, tab_thickness) tab_shape();
+}
+
+// Cut deeper than the tab is thick, for a tilted block with material above it.
+module slots() {
+    for (right = [false, true]) if ((right ? right_end : left_end) == "slot")
+        translate(is_corner ? [1, 0, 0] : [0, -1, 0]) at_end(right, tab_thickness + 1.2)
+            mirror([0, 1]) offset(delta = connector_clearance) tab_shape();
+}
+
 // Both parts run along z here, in their mounted position.
 module holder() {
     if (is_corner) corner_mirror() difference() {
-        linear_extrude(part_length, convexity = 6) corner_profile();
+        union() {
+            linear_extrude(part_length, convexity = 6) corner_profile();
+            tabs();
+        }
+        slots();
         // Through the long leg, centered between the hooks.
         x = (hook_left * cos(slope) - (opening_v - hook) * sin(slope)
             + hook_right * cos(slope) - opening_v * sin(slope)) / 2;
         if (screw_holes) for (z = screw_positions) screw_bore(x, z, 2 * long_leg);
     }
     else difference() {
-        linear_extrude(part_length, convexity = 6) block_profile();
+        union() {
+            linear_extrude(part_length, convexity = 6) block_profile();
+            tabs();
+        }
+        slots();
         x = (reach_left(screw_angle) + reach_right(screw_angle)) / 2 / cos(screw_lean);
         if (screw_holes) for (z = screw_positions)
             screw_bore(x, z, 2 * (block_height + block_width), screw_lean);
@@ -380,14 +433,14 @@ module diffuser() {
 
 // Center a part on the bed. A negative angle keeps diagonal parts clear of the
 // front left corner, which X1 and P1 printers cannot reach.
-module on_bed(center_x) {
-    rotate(-print_angle) translate([-part_length / 2, 0, 0])
+module on_bed(center_x, extra_left = 0, extra_right = 0) {
+    rotate(-print_angle) translate([(extra_left - extra_right - part_length) / 2, 0, 0])
         rotate([90, 0, 90]) translate([-center_x, 0, 0]) children();
 }
 
 module holder_print() {
-    if (!is_corner) on_bed(body_left + body_width / 2) holder();
-    else on_bed(short_leg / 2) {
+    if (!is_corner) on_bed(body_left + body_width / 2, left_extra, right_extra) holder();
+    else on_bed(short_leg / 2, left_extra, right_extra) {
         // Turn the short leg onto the bed.
         if (corner_tilt > 45) translate([short_leg, 0, 0]) holder();
         else rotate(-90) holder();
@@ -438,7 +491,7 @@ module mw_assembly_view() {
 // The web page reads this line to show the resulting sizes.
 echo("STRIPTEASE", part_length, body_width, body_height, diffuser_width, face,
     strip_width, strip_height, fits, print_angle,
-    bed_width + 2 * bed_margin, bed_depth + 2 * bed_margin, max(diagonal_lengths));
+    bed_width + 2 * bed_margin, bed_depth + 2 * bed_margin, max(diagonal_lengths) - extra);
 
 if (render_part == "holder") holder_print();
 else if (render_part == "diffuser") diffuser_print();
