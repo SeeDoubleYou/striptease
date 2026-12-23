@@ -27,7 +27,7 @@ let plan = null; // { items, sizes, parts } of the run on screen
 let runForm;
 
 // The worker handles one request at a time.
-const worker = new Worker("worker.js", { type: "module" });
+const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
 const pending = new Map();
 let nextId = 0;
 const ready = new Promise((resolve, reject) => {
@@ -272,7 +272,7 @@ function loadRun() {
 }
 
 async function start() {
-  const response = await fetch("striptease.scad.txt");
+  const response = await fetch(new URL("striptease.scad.txt", import.meta.url));
   if (!response.ok) throw new Error(`The model could not be loaded (${response.status}).`);
   source = await response.text();
   const parameters = parseParameters(source);
