@@ -2,6 +2,7 @@
 
 // Choices shown as pictures. The build draws previews/<name>-<value>.svg.
 export const PREVIEWED = ["piece", "profile", "diffuser_shape"];
+export const pictureUrl = (name, value) => new URL(`previews/${name}-${value}.svg`, import.meta.url).href;
 
 export const isTurn = ({ piece }) => piece.startsWith("horizontal") || piece.startsWith("vertical");
 export const isCaps = ({ piece }) => piece === "caps";
@@ -147,7 +148,7 @@ function buildField(parameter, onInput) {
       const input = element("input", { type: "radio", name, value: option.value });
       input.addEventListener("change", () => onInput(input.value));
       const card = element("label");
-      card.append(input, element("img", { src: `previews/${name}-${option.value}.svg`, alt: "" }), option.label);
+      card.append(input, element("img", { src: pictureUrl(name, option.value), alt: "" }), option.label);
       group.append(card);
       return input;
     });

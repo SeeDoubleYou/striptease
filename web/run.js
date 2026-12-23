@@ -1,5 +1,5 @@
 // The form for a whole run: lengths, the corners between them, and end caps.
-import { element } from "./form.js";
+import { element, pictureUrl } from "./form.js";
 import { CORNERS, MAX_CORNERS } from "./plan.js";
 
 const LABELS = {
@@ -57,13 +57,13 @@ export function buildRunForm(container, run, onChange) {
 
   function cornerRow(i) {
     const row = element("div", { className: "run-corner" });
-    const image = element("img", { src: `previews/piece-${run.corners[i]}.svg`, alt: "" });
+    const image = element("img", { src: pictureUrl("piece", run.corners[i]), alt: "" });
     const select = element("select", { ariaLabel: `Corner ${i + 1}` });
     for (const value of CORNERS) select.append(element("option", { value, textContent: LABELS[value] }));
     select.value = run.corners[i];
     select.addEventListener("change", () => {
       run.corners[i] = select.value;
-      image.src = `previews/piece-${select.value}.svg`;
+      image.src = pictureUrl("piece", select.value);
       changed();
     });
     const remove = element("button", { type: "button", className: "quiet", textContent: "×", ariaLabel: `Remove corner ${i + 1} and the length after it` });
