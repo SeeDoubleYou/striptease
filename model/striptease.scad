@@ -1,4 +1,4 @@
-// Striptease: straight LED strip holders with snap-on diffuser.
+// Striptease: LED strip holders with snap-on diffuser, corners and end caps.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // https://github.com/SeeDoubleYou/striptease
 //
@@ -7,6 +7,8 @@
 // parameter added here also appears there. All lengths are in millimeters.
 
 /* [Parts] */
+// Piece to make. A horizontal corner turns on the same surface, a vertical corner goes on to the next one. A tilted light shines to the inside or the outside of a horizontal corner. One outer corner per profile prints as two halves to glue together.
+piece = "straight"; // [straight:Straight, horizontal_inner:Horizontal inner corner, horizontal_outer:Horizontal outer corner, vertical_inner:Vertical inner corner, vertical_outer:Vertical outer corner, caps:End caps]
 // Which parts to make
 parts = "both"; // [both:Holder and diffuser, holder:Holder only, diffuser:Diffuser only]
 // Shape of the holder
@@ -33,6 +35,17 @@ custom_bed_width = 220; // [100:1:600]
 custom_bed_depth = 220; // [100:1:600]
 // Space to keep free along the bed edges
 bed_margin = 3; // [0:0.5:20]
+
+// Length of each side of a corner, measured along its shortest edge
+corner_length = 30; // [20:1:100]
+
+/* [End caps] */
+// Which caps to make. Keep all other settings the same as for the holder. The caps then fit its left and right end: a plain end gets a short plug to glue in, a tab or slot gets the matching connector.
+cap_ends = "both"; // [both:Left and right, left:Left only, right:Right only]
+// Height of the caps
+cap_cover = "diffuser"; // [diffuser:Cover holder and diffuser, holder:Cover the holder only]
+// Opening for the strip or its cable
+cable_opening = "left"; // [none:None, left:In the left cap, right:In the right cap, both:In both caps]
 
 /* [Connectors] */
 // Left end. A tab locks into the slot of the next piece, to build a longer run.
@@ -84,7 +97,7 @@ connector_clearance = 0.15; // [0.05:0.05:0.5]
 /* [Hidden] */
 // "holder" or "diffuser" renders one part, laid out for printing. The web page
 // also uses "holder_view", "diffuser_view" and "strip_view" for its preview.
-// The "_section" variants are the 2D side views for the shape selectors.
+// The "_section" and "_icon" variants are the 2D views for the shape selectors.
 // "" only shows a preview. MakerWorld uses the mw_ modules below.
 render_part = "";
 
@@ -134,6 +147,10 @@ bed_depth = (printer == "custom" ? custom_bed_depth : row(printer_table, printer
 face = diffusion == "custom" ? custom_diffuser_thickness
     : row(diffusion_table, diffusion)[diffuser_material == "white" ? 1 : 2];
 
+// "Corner" in the names below is the slim corner profile. A piece that goes
+// around a corner is called a turn.
+is_caps = piece == "caps";
+is_turn = piece != "straight" && !is_caps;
 is_corner = profile == "corner";
 is_flat = profile == "flat";
 is_round = diffuser_shape == "round";
@@ -223,7 +240,7 @@ print_width = is_corner ? short_leg : body_width;
 // Connector: a wide tab with a head that hooks behind shoulders in the slot. It
 // is part of the side of the holder that lies on the bed, so it prints flat.
 // Press the piece with the slot down onto the tab.
-tab_length = length_mode == "custom" ? min(12, custom_length / 2 - 7) : 12;
+tab_length = length_mode == "custom" && !is_turn ? min(12, custom_length / 2 - 7) : 12;
 tab_hook = 1.5; // how far the head is wider than the neck, on each side
 // In a corner the tab fills the short leg between the long leg and the rim.
 tab_from = is_corner ? leg_wall + 1 : 0.3;
@@ -248,8 +265,70 @@ length_wanted = length_mode == "custom" ? custom_length
     : floor(max(diagonal_lengths) - extra);
 fits_straight = length_wanted + extra <= longest_at(straight_angle, part_width);
 print_angle = fits_straight ? straight_angle : diagonal_angle;
-fits = length_wanted + extra <= max(diagonal_lengths) || (parts == "diffuser" && is_round);
+straight_fits = length_wanted + extra <= max(diagonal_lengths) || (parts == "diffuser" && is_round);
 part_length = max(10, length_wanted);
+
+// Turns: two arms that meet in a miter at 45 degrees. Like everything below,
+// they are modeled before corner_mirror(). `turn` is the direction in the cross
+// section that the second arm goes to. Mirroring swaps the two surfaces of a slim
+// corner, and with that horizontal and vertical.
+is_mirrored = is_corner && corner_tilt > 45;
+turn_sign = piece == "horizontal_outer" || piece == "vertical_outer" ? 1 : -1;
+turn = (piece == "horizontal_inner" || piece == "horizontal_outer") != is_mirrored
+    ? [turn_sign, 0] : [0, -turn_sign];
+// Points around the cross-section, with the diffuser face up to height h.
+function spin(a, p) = [p[0] * cos(a) - p[1] * sin(a), p[0] * sin(a) + p[1] * cos(a)];
+function outline_points(h) = is_corner
+    ? concat([[-long_leg, 0], [0, 0], [0, short_leg]],
+        [for (u = [opening_left, opening_left + opening_width]) spin(slope, [u, opening_v + h])])
+    : concat([[block_left, 0], [block_left + block_width, 0]],
+        [for (x = [0, outer_width], y = [0, rim + h]) spin(block_tilt, [x, y])]);
+function along_turn(h) = [for (p = outline_points(h)) p * turn];
+// Straight part of each arm, with room for the connector and a screw.
+turn_connector_room = has_connector ? tab_length + 1 + connector_clearance : 0;
+turn_screw_z = max(corner_length / 2, turn_connector_room + screw_head_diameter / 2);
+arm = max(corner_length, turn_connector_room + 2, screw_holes ? turn_screw_z + screw_head_diameter / 2 + 1 : 0);
+// The miter runs through all points where z = miter_z - p * turn.
+miter_z = arm + max(along_turn(face_height));
+turn_side = miter_z - min(along_turn(0)); // longest edge of an arm
+diffuser_side = miter_z - min(along_turn(face_height));
+
+// Holders lie on the side that carries the connectors: the back, or the short
+// leg of a slim corner. A turn in that plane, or up from it, prints in one piece.
+// A turn down from it prints as two mitered halves to glue together.
+bed_normal = is_corner ? [-1, 0] : [0, 1];
+turn_flat = turn * bed_normal == 0;
+turn_halves = turn * bed_normal < 0;
+// A diffuser is only one piece if its whole face can lie on the bed. Otherwise
+// each half snaps on by itself.
+diffuser_whole = turn_flat && !is_corner && block_tilt == 0 && !is_round;
+part_gap = 5; // between parts on the bed
+turn_holder_size = turn_flat ? [turn_side + left_extra, turn_side + right_extra]
+    : turn_halves ? [turn_side + max(left_extra, right_extra), 2 * print_width + part_gap]
+    : [turn_side + max(left_extra, right_extra), print_width];
+turn_diffuser_size = diffuser_whole ? [diffuser_side, diffuser_side]
+    : is_round ? [face_height + rim, 2 * diffuser_width + part_gap]
+    : [diffuser_side, 2 * diffuser_width + part_gap];
+turn_spare = min([for (size = concat(parts != "diffuser" ? [turn_holder_size] : [],
+        parts != "holder" ? [turn_diffuser_size] : []))
+    min(bed_width - size[0], bed_depth - size[1])]);
+
+// End caps. A cap that takes a tab is a block with a slot in it.
+cap_wall = 2;
+cap_plug = 3; // depth of the plug in a plain end
+function cap_length(end) = cap_wall + (end == "tab" ? tab_length + connector_clearance : 0);
+cap_points = outline_points(cap_cover == "diffuser" ? face_height : 0);
+cap_x = [min([for (p = cap_points) p[0]]), max([for (p = cap_points) p[0]])];
+cap_y = [min([for (p = cap_points) p[1]]), max([for (p = cap_points) p[1]])];
+cap_count = cap_ends == "both" ? 2 : 1;
+caps_width = cap_count * (cap_x[1] - cap_x[0] + part_gap) - part_gap;
+
+fits = is_turn ? turn_spare >= 0
+    : is_caps ? caps_width <= bed_width && cap_y[1] <= bed_depth
+    : straight_fits;
+shown_length = is_turn ? turn_side
+    : is_caps ? max(cap_length(left_end), cap_length(right_end)) : part_length;
+longest = is_turn ? corner_length + turn_spare : max(diagonal_lengths) - extra;
 
 module block_profile() {
     difference() {
@@ -270,8 +349,16 @@ module block_profile() {
 }
 
 module block_diffuser_profile() {
+    block_diffuser_face();
+    block_diffuser_legs();
+}
+
+module block_diffuser_face() {
     leg_inside = (outer_width - slot_width) / 2 + snap_clearance + leg;
     diffuser_face(0, outer_width, leg_inside, outer_width - leg_inside, rim);
+}
+
+module block_diffuser_legs() {
     for (side = [0, 1]) translate([outer_width / 2, 0]) mirror([side, 0]) {
         translate([-slot_width / 2 + snap_clearance, rim - leg_length])
             square([leg, leg_length + face / 2]);
@@ -345,8 +432,16 @@ module corner_profile() {
 }
 
 module corner_diffuser_profile() {
+    corner_diffuser_face();
+    corner_diffuser_legs();
+}
+
+module corner_diffuser_face() {
     diffuser_face(opening_left, opening_width, hook_left + snap_clearance + leg,
         hook_right - snap_clearance - leg, opening_v);
+}
+
+module corner_diffuser_legs() {
     for (side = [0, 1])
         translate([side == 0 ? hook_left : hook_right, 0]) mirror([side, 0]) {
             translate([snap_clearance, opening_v - hook + 0.3])
@@ -396,68 +491,220 @@ module tab_shape() {
     polygon(concat(right, [for (i = [4:-1:0]) [-right[i][0], right[i][1]]]));
 }
 
-// Puts a shape at one end of the holder, on the side that is printed on the
-// bed. For a corner this is the short leg, before mirroring.
-module at_end(right, thickness) {
-    translate([0, 0, right ? part_length : 0]) mirror([0, 0, right ? 0 : 1])
-        if (is_corner) translate([-thickness, tab_from + tab_width / 2, 0])
-            rotate([90, 0, 90]) linear_extrude(thickness) children();
-        else translate([outer_width / 2 * cos(block_tilt) - floor_thickness * sin(block_tilt), thickness, 0])
-            rotate([90, 0, 0]) linear_extrude(thickness) children();
+// Puts a shape on the side that is printed on the bed, pointing up from z = 0.
+// For a corner this is the short leg, before mirroring.
+module on_side(thickness) {
+    if (is_corner) translate([-thickness, tab_from + tab_width / 2, 0])
+        rotate([90, 0, 90]) linear_extrude(thickness) children();
+    else translate([outer_width / 2 * cos(block_tilt) - floor_thickness * sin(block_tilt), thickness, 0])
+        rotate([90, 0, 0]) linear_extrude(thickness) children();
 }
 
-module tabs() {
-    for (right = [false, true]) if ((right ? right_end : left_end) == "tab")
-        at_end(right, tab_thickness) tab_shape();
+// Moves a shape that belongs above z = 0 to one end of the holder.
+module at_end(right) {
+    translate([0, 0, right ? part_length : 0]) mirror([0, 0, right ? 0 : 1]) children();
+}
+
+// A tab on top of a holder that ends at z = 0.
+module tab() {
+    difference() {
+        on_side(tab_thickness) tab_shape();
+        // Stay clear of the diffuser hook in the next piece.
+        if (is_corner) translate([0, 0, -1]) linear_extrude(tab_length + 2) rotate(slope)
+            translate([hook_left, opening_v - hook + 0.1]) square([hook_right - hook_left, hook]);
+    }
     // In a corner, the hollow behind the platform leaves room for a thick rib on
     // the tab. It starts inside the holder, joined to the short leg.
     if (is_corner) intersection() {
-        for (right = [false, true]) if ((right ? right_end : left_end) == "tab")
-            at_end(right, long_leg) union() {
-                tab_shape();
-                translate([-tab_width / 2 + tab_hook, -8]) square([tab_width - 2 * tab_hook, 8]);
-            }
-        translate([0, 0, -20]) linear_extrude(part_length + 40) difference() {
+        on_side(long_leg) union() {
+            tab_shape();
+            translate([-tab_width / 2 + tab_hook, -8]) square([tab_width - 2 * tab_hook, 8]);
+        }
+        translate([0, 0, -20]) linear_extrude(40) difference() {
             translate([-long_leg, leg_wall]) square([long_leg, short_leg]);
             rotate(slope) translate([-long_leg, platform_v - platform - 0.3]) square(2 * long_leg);
         }
     }
 }
 
-// Cut slightly deeper than the tab, as a tilted block has material above it.
+// Cuts a slot into a holder that ends at z = 0. It is slightly deeper than the
+// tab, as a tilted block has material above it.
+module slot() {
+    translate(is_corner ? [1, 0, 0] : [0, -1, 0]) on_side(tab_thickness + 1.2)
+        mirror([0, 1]) offset(delta = connector_clearance) tab_shape();
+}
+
+module tabs() {
+    if (left_end == "tab") at_end(false) tab();
+    if (right_end == "tab") at_end(true) tab();
+}
+
 module slots() {
-    for (right = [false, true]) if ((right ? right_end : left_end) == "slot")
-        translate(is_corner ? [1, 0, 0] : [0, -1, 0]) at_end(right, tab_thickness + 1.2)
-            mirror([0, 1]) offset(delta = connector_clearance) tab_shape();
+    if (left_end == "slot") at_end(false) slot();
+    if (right_end == "slot") at_end(true) slot();
+}
+
+// A screw at height z, in the middle of the opening it is reached through.
+module screw_at(z) {
+    // Through the long leg, centered between the hooks.
+    if (is_corner) screw_bore((hook_left * cos(slope) - (opening_v - hook) * sin(slope)
+        + hook_right * cos(slope) - opening_v * sin(slope)) / 2, z, 2 * long_leg);
+    else screw_bore((reach_left(screw_angle) + reach_right(screw_angle)) / 2 / cos(screw_lean),
+        z, 2 * (block_height + block_width), screw_lean);
 }
 
 // Both parts run along z here, in their mounted position.
 module holder() {
-    if (is_corner) corner_mirror() difference() {
+    if (is_corner) corner_mirror() unmirrored_holder(); else unmirrored_holder();
+}
+
+module unmirrored_holder() {
+    difference() {
         union() {
-            linear_extrude(part_length, convexity = 6) corner_profile();
+            linear_extrude(part_length, convexity = 6) unmirrored_profile();
             tabs();
         }
         slots();
-        // Through the long leg, centered between the hooks.
-        x = (hook_left * cos(slope) - (opening_v - hook) * sin(slope)
-            + hook_right * cos(slope) - opening_v * sin(slope)) / 2;
-        if (screw_holes) for (z = screw_positions) screw_bore(x, z, 2 * long_leg);
+        if (screw_holes) for (z = screw_positions) screw_at(z);
     }
-    else difference() {
-        union() {
-            linear_extrude(part_length, convexity = 6) block_profile();
-            tabs();
-        }
-        slots();
-        x = (reach_left(screw_angle) + reach_right(screw_angle)) / 2 / cos(screw_lean);
-        if (screw_holes) for (z = screw_positions)
-            screw_bore(x, z, 2 * (block_height + block_width), screw_lean);
-    }
+}
+
+module unmirrored_profile() {
+    if (is_corner) corner_profile(); else block_profile();
 }
 
 module diffuser() {
     linear_extrude(part_length, convexity = 6) diffuser_profile();
+}
+
+// Keeps the part of the first arm up to the miter.
+module mitered() {
+    size = 4 * (miter_z + long_leg + block_width + block_height);
+    intersection() {
+        children();
+        multmatrix([[1, 0, 0, 0], [0, 1, 0, 0], [-turn[0], -turn[1], 1, miter_z], [0, 0, 0, 1]])
+            translate([-size / 2, -size / 2, -size]) cube(size);
+    }
+}
+
+// Mirrors the first arm in the miter, which makes it the second arm.
+module second_arm() {
+    x = turn[0];
+    y = turn[1];
+    multmatrix([[1 - x * x, -x * y, -x, x * miter_z], [-x * y, 1 - y * y, -y, y * miter_z],
+        [-x, -y, 0, miter_z], [0, 0, 0, 1]]) children();
+}
+
+module turn_holder_arm(end) {
+    difference() {
+        union() {
+            mitered() linear_extrude(2 * turn_side + miter_z, convexity = 6) unmirrored_profile();
+            if (end == "tab") mirror([0, 0, 1]) tab();
+        }
+        if (end == "slot") mirror([0, 0, 1]) slot();
+        if (screw_holes) screw_at(turn_screw_z);
+    }
+}
+
+module turn_holder() {
+    turn_holder_arm(left_end);
+    second_arm() turn_holder_arm(right_end);
+}
+
+module diffuser_angle() {
+    rotate(is_corner ? slope : block_tilt) children();
+}
+
+// The legs of a separate half stop where the miter begins, so that the second
+// half can still be pressed in after the first.
+module turn_diffuser_arm() {
+    length = 2 * turn_side + miter_z;
+    mitered() linear_extrude(length, convexity = 6) diffuser_angle()
+        if (is_corner) corner_diffuser_face(); else block_diffuser_face();
+    mitered() linear_extrude(diffuser_whole ? length : arm, convexity = 6) diffuser_angle()
+        if (is_corner) corner_diffuser_legs(); else block_diffuser_legs();
+}
+
+module turn_diffuser() {
+    turn_diffuser_arm();
+    second_arm() turn_diffuser_arm();
+}
+
+module turn_strip() {
+    module strip_arm() {
+        mitered() linear_extrude(2 * turn_side + miter_z) unmirrored_strip();
+    }
+    strip_arm();
+    second_arm() strip_arm();
+}
+
+// A cap for a holder that starts at z = 0. The cap is below that.
+module cap(end, opening) {
+    length = cap_length(end);
+    difference() {
+        union() {
+            difference() {
+                translate([0, 0, -length]) linear_extrude(length, convexity = 4) hull() {
+                    unmirrored_profile();
+                    if (cap_cover == "diffuser") diffuser_angle()
+                        if (is_corner) corner_diffuser_face(); else block_diffuser_face();
+                }
+                if (end == "tab") {
+                    slot();
+                    // Room for the rib on the tab of a slim corner.
+                    if (is_corner) translate([0, 0, cap_wall - length]) linear_extrude(length) difference() {
+                        translate([-long_leg, leg_wall]) square([long_leg - leg_wall, short_leg]);
+                        rotate(slope) translate([-long_leg, platform_v - platform]) square(2 * long_leg);
+                    }
+                }
+            }
+            if (end == "slot") intersection() {
+                tab();
+                translate([-500, -500, -cap_wall / 2]) cube(1000);
+            }
+            if (end == "plain") translate([0, 0, -cap_wall / 2])
+                linear_extrude(cap_wall / 2 + cap_plug) cap_plug_profile();
+        }
+        if (opening) translate([0, 0, -length - 1])
+            linear_extrude(length + cap_plug + 2) cable_profile();
+    }
+}
+
+// Fills the space above the strip, between the legs of the diffuser.
+module cap_plug_profile() {
+    gap = 0.2;
+    difference() {
+        diffuser_angle() if (is_corner)
+            translate([hook_left + snap_clearance + leg + gap, platform_v + strip_height + gap])
+                square([hook_right - hook_left - 2 * (snap_clearance + leg + gap),
+                    opening_v - platform_v - strip_height - 2 * gap]);
+        else translate([(outer_width - pocket_width) / 2 + gap, floor_thickness + strip_height + gap])
+            square([pocket_width - 2 * gap, rim - floor_thickness - strip_height - 2 * gap]);
+        offset(delta = gap) unmirrored_profile();
+    }
+}
+
+// At least 4 mm high for a cable, if there is room for that below the diffuser.
+module cable_profile() {
+    base = is_corner ? platform_v : floor_thickness;
+    height = min(max(strip_height, 4), (is_corner ? opening_v : rim) - base - 1);
+    diffuser_angle() translate([is_corner ? strip_left_u : (outer_width - pocket_width) / 2, base])
+        square([pocket_width, max(strip_height, height)]);
+}
+
+module left_cap() {
+    cap(left_end, cable_opening == "left" || cable_opening == "both");
+}
+
+// Before mirroring it to the right end.
+module right_cap() {
+    cap(right_end, cable_opening == "right" || cable_opening == "both");
+}
+
+// Around a holder of the given length, moved away from it by `gap`.
+module caps(length, gap) {
+    if (cap_ends != "right") translate([0, 0, -gap]) left_cap();
+    if (cap_ends != "left") translate([0, 0, length + gap]) mirror([0, 0, 1]) right_cap();
 }
 
 // Center a part on the bed. A negative angle keeps diagonal parts clear of the
@@ -500,6 +747,175 @@ module diffuser_print() {
         else translate([-outer_width / 2, -rim - face_height]) block_diffuser_profile();
 }
 
+// Undoes the model's mirroring on the bed, where any mirror direction will do.
+module unmirror() {
+    mirror([0, is_mirrored ? 1 : 0, 0]) children();
+}
+
+// Lays an arm along the bed's x axis, on the side with the connectors.
+module lay() {
+    rotate([90, 0, 90]) rotate(is_corner ? -90 : 0) children();
+}
+
+// Two halves next to each other. They are mirror images.
+module mirrored_pair(width) {
+    for (side = [0, 1]) mirror([0, side, 0]) translate([0, (width + part_gap) / 2, 0]) children(side);
+}
+
+module turn_holder_print() {
+    // Middle of the holder's width on the bed.
+    middle = is_corner ? short_leg / 2 : block_left + block_width / 2;
+    if (turn_flat) {
+        across = is_corner ? turn[1] : turn[0];
+        translate([(left_extra - turn_side) / 2,
+            across * (turn_side - right_extra) / 2 - across * miter_z, 0]) lay() turn_holder();
+    }
+    else if (turn_halves) translate([(max(left_extra, right_extra) - turn_side) / 2, 0, 0])
+        mirrored_pair(print_width) {
+            translate([0, -middle, 0]) lay() turn_holder_arm(left_end);
+            translate([0, -middle, 0]) lay() turn_holder_arm(right_end);
+        }
+    // One arm stands up. If only one end has a tab, that arm lies down, because
+    // a tab is stronger when its layers run along it.
+    else if (left_end != "tab" && right_end == "tab") translate([(right_extra - miter_z) / 2, 0, 0])
+        rotate(180) translate([-miter_z, -middle, miter_z]) rotate([0, 90, 0])
+            lay() turn_holder();
+    else translate([(left_extra - miter_z) / 2, -middle, 0]) lay() turn_holder();
+}
+
+module turn_diffuser_print() {
+    top = (is_corner ? opening_v : rim) + face_height;
+    left = is_corner ? opening_left : 0;
+    if (diffuser_whole) translate([-diffuser_side / 2, turn[0] * (miter_z - diffuser_side / 2), top])
+        rotate([180, 0, 0]) lay() turn_diffuser();
+    // Standing on their square ends.
+    else if (is_round) mirrored_pair(diffuser_width) {
+        rotate(90) translate([-left - diffuser_width / 2, face_height / 2 - top, 0]) diffuser_angle_back() turn_diffuser_arm();
+        rotate(90) translate([-left - diffuser_width / 2, face_height / 2 - top, 0]) diffuser_angle_back() turn_diffuser_arm();
+    }
+    // Face down.
+    else translate([-diffuser_side / 2, 0, 0]) mirrored_pair(diffuser_width) {
+        face_down(left, top) turn_diffuser_arm();
+        face_down(left, top) turn_diffuser_arm();
+    }
+}
+
+module diffuser_angle_back() {
+    rotate(is_corner ? -slope : -block_tilt) children();
+}
+
+module face_down(left, top) {
+    rotate([90, 0, 90]) rotate(180) translate([-left - diffuser_width / 2, -top, 0]) diffuser_angle_back() children();
+}
+
+// Caps stand on their outside.
+module caps_print() {
+    module placed(end, side) {
+        translate([side * (caps_width - (cap_x[1] - cap_x[0])) / 2, 0, cap_length(end)])
+            mirror([side > 0 ? 1 : 0, 0, 0])
+                translate([-(cap_x[0] + cap_x[1]) / 2, -(cap_y[0] + cap_y[1]) / 2, 0]) children();
+    }
+    if (cap_ends != "right") placed(left_end, -1) left_cap();
+    if (cap_ends != "left") placed(right_end, 1) right_cap();
+}
+
+// The chosen piece, laid out for printing.
+module piece_holder_print() {
+    if (is_turn) unmirror() turn_holder_print();
+    else if (is_caps) unmirror() caps_print();
+    else holder_print();
+}
+
+module piece_diffuser_print() {
+    if (is_turn) unmirror() turn_diffuser_print();
+    else if (!is_caps) diffuser_print();
+}
+
+// The chosen piece, mounted with its back on the xy plane.
+context_length = 40; // of the piece of holder shown between the caps
+module piece_mounted() {
+    if (is_turn) rotate(piece == "vertical_inner" ? 180 : 0)
+        rotate([90, 0, 90]) mirror_if_needed() children();
+    else if (is_caps) rotate([90, 0, 90])
+        translate([0, 0, -context_length / 2]) mirror_if_needed() children();
+    else mounted() children();
+}
+
+module mirror_if_needed() {
+    if (is_corner) corner_mirror() children(); else children();
+}
+
+module piece_holder_view() {
+    piece_mounted() if (is_turn) turn_holder();
+    else if (is_caps) caps(context_length, tab_length + 3);
+    else holder();
+}
+
+module piece_diffuser_view() {
+    if (!is_caps) piece_mounted() if (is_turn) turn_diffuser(); else diffuser();
+}
+
+module piece_strip_view() {
+    if (!is_caps) piece_mounted() if (is_turn) turn_strip();
+    else linear_extrude(part_length) strip_dummy();
+}
+
+// The ends of the holder that the caps go on, for previews only.
+module context_view() {
+    if (is_caps) piece_mounted() difference() {
+        union() {
+            linear_extrude(context_length, convexity = 6) unmirrored_profile();
+            if (left_end == "tab") mirror([0, 0, 1]) tab();
+            if (right_end == "tab") translate([0, 0, context_length]) tab();
+        }
+        if (left_end == "slot") mirror([0, 0, 1]) slot();
+        if (right_end == "slot") translate([0, 0, context_length]) slot();
+    }
+}
+
+// Pictures for the piece selector. Vertical corners, caps and the straight piece
+// are cut lengthwise through the middle, horizontal corners are seen from above.
+module icon() {
+    if (piece == "horizontal_inner" || piece == "horizontal_outer") projection() children();
+    else projection(cut = true) rotate([-90, 0, 0]) translate([0, -outer_width / 2, 0]) children();
+}
+
+module icon_side() {
+    rotate([90, 0, 90]) children();
+}
+
+module holder_icon() {
+    icon() icon_side() if (is_turn) turn_holder();
+    else if (is_caps) {
+        caps(context_length, 5);
+        linear_extrude(context_length, convexity = 6) unmirrored_profile();
+    }
+    else linear_extrude(context_length, convexity = 6) unmirrored_profile();
+}
+
+module diffuser_icon() {
+    icon() icon_side() if (is_turn) turn_diffuser();
+    else linear_extrude(context_length, convexity = 6) diffuser_profile();
+}
+
+module strip_icon() {
+    icon() icon_side() if (is_turn) turn_strip();
+    else linear_extrude(context_length) unmirrored_strip();
+}
+
+// The surface that the holder is mounted on.
+module wall_icon() {
+    depth = 5;
+    module arm() {
+        mitered() translate([0, 0, -8]) linear_extrude(2 * turn_side + miter_z) translate([0, -depth]) square([outer_width, depth]);
+    }
+    if (is_turn) icon() icon_side() {
+        arm();
+        second_arm() arm();
+    }
+    else translate([-8, -depth]) square([context_length + 16, depth]);
+}
+
 // Turn a mounted part so that its back lies on the xy plane.
 module mounted() {
     rotate([90, 0, 90]) translate([-(body_left + body_width / 2), 0, -part_length / 2]) children();
@@ -507,26 +923,29 @@ module mounted() {
 
 // Stand-in for the LED strip, for previews only.
 module strip_dummy() {
-    if (is_corner) corner_mirror() rotate(slope)
+    if (is_corner) corner_mirror() unmirrored_strip(); else unmirrored_strip();
+}
+
+module unmirrored_strip() {
+    if (is_corner) rotate(slope)
         translate([strip_left_u + (pocket_width - strip_width) / 2, platform_v]) square([strip_width, strip_height]);
     else rotate(block_tilt) translate([(outer_width - strip_width) / 2, floor_thickness])
         square([strip_width, strip_height]);
 }
 
 module assembly() {
-    mounted() {
-        if (parts != "diffuser") color("#3a3d44") holder();
-        if (parts != "holder") color("#f4f1e8") diffuser();
-    }
+    if (parts != "diffuser" || is_caps) color("#3a3d44") piece_holder_view();
+    if (parts != "holder") color("#f4f1e8") piece_diffuser_view();
+    color("#b8b4a8") context_view();
 }
 
 // MakerWorld print plates. The first plate must not be empty.
 module mw_plate_1() {
-    if (parts == "diffuser") diffuser_print(); else holder_print();
+    if (parts == "diffuser" && !is_caps) piece_diffuser_print(); else piece_holder_print();
 }
 
 module mw_plate_2() {
-    if (parts == "both") diffuser_print();
+    if (parts == "both" && !is_caps) piece_diffuser_print();
 }
 
 module mw_assembly_view() {
@@ -534,16 +953,21 @@ module mw_assembly_view() {
 }
 
 // The web page reads this line to show the resulting sizes.
-echo("STRIPTEASE", part_length, body_width, body_height, diffuser_width, face,
+echo("STRIPTEASE", shown_length, body_width, body_height, diffuser_width, face,
     strip_width, strip_height, fits, print_angle,
-    bed_width + 2 * bed_margin, bed_depth + 2 * bed_margin, max(diagonal_lengths) - extra);
+    bed_width + 2 * bed_margin, bed_depth + 2 * bed_margin, longest);
 
-if (render_part == "holder") holder_print();
-else if (render_part == "diffuser") diffuser_print();
-else if (render_part == "holder_view") mounted() holder();
-else if (render_part == "diffuser_view") mounted() diffuser();
-else if (render_part == "strip_view") mounted() linear_extrude(part_length) strip_dummy();
+if (render_part == "holder") piece_holder_print();
+else if (render_part == "diffuser") piece_diffuser_print();
+else if (render_part == "holder_view") piece_holder_view();
+else if (render_part == "diffuser_view") piece_diffuser_view();
+else if (render_part == "strip_view") piece_strip_view();
+else if (render_part == "context_view") context_view();
 else if (render_part == "holder_section") holder_profile();
 else if (render_part == "diffuser_section") diffuser_profile();
 else if (render_part == "strip_section") strip_dummy();
+else if (render_part == "holder_icon") holder_icon();
+else if (render_part == "diffuser_icon") diffuser_icon();
+else if (render_part == "strip_icon") strip_icon();
+else if (render_part == "wall_icon") wall_icon();
 else if ($preview) assembly();

@@ -1,5 +1,5 @@
 import { parseParameters } from "./customizer.js";
-import { accept, buildForm, defaults } from "./form.js";
+import { accept, buildForm, defaults, isCaps, isTurn } from "./form.js";
 import { saveFile } from "./save.js";
 import { createViewer } from "./viewer.js";
 
@@ -45,7 +45,10 @@ async function renderParts(names, settings) {
   });
 }
 
-const chosenParts = ({ parts }) => (parts === "both" ? ["holder", "diffuser"] : [parts]);
+const chosenParts = (settings) => {
+  if (isCaps(settings)) return ["holder"];
+  return settings.parts === "both" ? ["holder", "diffuser"] : [settings.parts];
+};
 
 // While a render runs, only remember that another one is needed. That way
 // dragging a slider does not queue up a render for every step.
@@ -61,17 +64,18 @@ async function updatePreview(viewer) {
     const settings = values;
     const plate = view === "plate";
     const kinds = chosenParts(settings);
-    if (!plate && settings.parts !== "diffuser") kinds.push("strip");
+    if (!plate && isCaps(settings)) kinds.push("context");
+    else if (!plate && settings.parts !== "diffuser") kinds.push("strip");
     try {
       const results = await renderParts(kinds.map((kind) => (plate ? kind : `${kind}_view`)), settings);
       const list = Object.values(results);
       info = list[0].info;
-      const toggled = !plate && settings.parts === "both";
+      const toggled = !plate && chosenParts(settings).length === 2;
       $("diffuser-toggle").hidden = !toggled;
       viewer.setDiffuserVisible(!toggled || $("show-diffuser").checked);
       viewer.show(kinds.map((kind, i) => ({ kind, stl: list[i].stl.buffer })), {
         plate, info,
-        framingKey: `${plate}/${settings.parts}/${settings.profile}/${settings.left_end}/${settings.right_end}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
+        framingKey: `${plate}/${settings.piece}/${settings.parts}/${settings.profile}/${settings.left_end}/${settings.right_end}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
       });
       showSizes(settings);
       showStatus("");
@@ -86,21 +90,31 @@ async function updatePreview(viewer) {
   rendering = false;
 }
 
-function showSizes({ parts }) {
+function showSizes(settings) {
   const mm = (value) => `${Number(value.toFixed(1))} mm`;
-  const diffuserOnly = parts === "diffuser";
+  const caps = isCaps(settings);
+  const diffuserOnly = !chosenParts(settings).includes("holder");
   $("size-length").textContent = mm(info.length);
+  $("size-length").previousElementSibling.textContent = isTurn(settings) ? "Longest side" : caps ? "Cap length" : "Length";
   $("size-width").textContent = mm(diffuserOnly ? info.diffuserWidth : info.bodyWidth);
   $("size-height").textContent = mm(info.bodyHeight);
   $("size-width").previousElementSibling.textContent = diffuserOnly ? "Width" : "Holder width";
   $("size-height").parentElement.hidden = diffuserOnly;
   $("size-face").textContent = mm(info.faceThickness);
-  $("size-face").parentElement.hidden = parts === "holder";
+  $("size-face").parentElement.hidden = !chosenParts(settings).includes("diffuser");
   $("sizes").hidden = false;
-  showMessage(info.fits ? "" : `Too long for this printer. The longest piece that fits is ${Math.floor(info.maxLength)} mm.`);
+  showMessage(info.fits ? "" : tooLarge(settings));
+}
+
+function tooLarge(settings) {
+  const longest = Math.floor(info.maxLength);
+  if (isCaps(settings)) return "These caps do not fit on this printer together. Make them one at a time.";
+  if (!isTurn(settings)) return `Too long for this printer. The longest piece that fits is ${longest} mm.`;
+  return `Too large for this printer. ${longest >= 20 ? `Sides of up to ${longest} mm fit.` : "Choose a larger one."}`;
 }
 
 function updateButtons() {
+  $("download-holder").textContent = isCaps(values) ? "Download end caps" : "Download holder";
   for (const part of ["holder", "diffuser"]) {
     $(`download-${part}`).hidden = !chosenParts(values).includes(part);
     $(`download-${part}`).disabled = !info;
@@ -117,7 +131,8 @@ async function download(part) {
     const angle = { block: values.tilt, flat: 0, corner: values.corner_tilt }[values.profile];
     const { left_end: left, right_end: right } = values;
     const ends = part === "holder" && (left !== "plain" || right !== "plain") ? `-${left}-${right}` : "";
-    const filename = `striptease-${values.profile}-${part}-${strip}-${Math.round(made.length)}mm-${angle}deg${ends}.stl`;
+    const kind = isCaps(values) ? "end-caps" : isTurn(values) ? `${values.piece.replace("_", "-")}-corner-${part}` : part;
+    const filename = `striptease-${values.profile}-${kind}-${strip}-${Math.round(made.length)}mm-${angle}deg${ends}.stl`;
     await saveFile(filename, stl);
     showMessage(`Saved ${filename}`, true);
   } catch (error) {

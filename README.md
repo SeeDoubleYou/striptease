@@ -3,12 +3,12 @@
 A generator for 3D printable LED strip holders. Set the length, angle and strip
 width, pick the parts you want, and export them for printing.
 
-**[Open the generator](https://seedoubleyou.github.io/striptease/)**
+**[Open the generator](https://seedoubleyou.dev/striptease/)**
 
-> **Status:** three straight holders with a flat or rounded snap-on diffuser
-> work, in OpenSCAD and on the web page: a block, a low flat profile and a slim
-> corner. Corner pieces are not built yet. The fit has not been
-> test printed, and the model has not been uploaded to MakerWorld yet.
+> **Status:** three holders with a flat or rounded snap-on diffuser work, in
+> OpenSCAD and on the web page: a block, a low flat profile and a slim corner.
+> Each comes as a straight piece, as four 90° corners and with end caps. The fit
+> has not been test printed, and the model has not been uploaded to MakerWorld yet.
 
 ## Two ways to use it
 
@@ -34,8 +34,29 @@ width, pick the parts you want, and export them for printing.
   - straight holder
   - horizontal corner, inner and outer
   - vertical corner, inner and outer
+  - end caps
 
   Corners are always 90°.
+
+## Corners and end caps
+
+| Piece | Where the run goes | Printing |
+| --- | --- | --- |
+| Horizontal inner | Turns on the same surface. A tilted light shines to the inside of the turn. | One piece |
+| Horizontal outer | Turns on the same surface. A tilted light shines to the outside. | One piece |
+| Vertical inner | On to the next surface, in a hollow corner such as wall to ceiling. | One piece, one arm stands up |
+| Vertical outer | On to the next surface, around a protruding corner. | Two halves to glue |
+
+The printing column is for the block and flat profiles. With the slim corner, the
+piece in two halves is the horizontal outer corner for a light angle of up to 45°,
+and the vertical outer corner above that. The others print in one piece.
+
+The diffuser of a corner is one piece when its face is flat on the bed, and
+otherwise two halves that each snap on.
+
+End caps close the two ends of a run. Make them with the same settings as the
+holder: a plain end gets a cap with a short plug to glue in, and a tab or slot
+gets a cap with the matching connector.
 
 ## Design approach
 
