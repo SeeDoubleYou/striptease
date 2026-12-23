@@ -8,20 +8,36 @@ const INFO_KEYS = [
 ];
 
 export async function generate(createOpenSCAD, source, values, renderPart) {
+  const { file, log } = await run(createOpenSCAD, source, { ...values, render_part: renderPart }, "/part.stl");
+  return { stl: file, info: parseInfo(log) };
+}
+
+// Returns a side view as { path, viewBox: [x, y, width, height] } for an SVG.
+export async function generateSection(createOpenSCAD, source, values, renderPart) {
+  const { file } = await run(createOpenSCAD, source, { ...values, render_part: renderPart }, "/part.svg");
+  const svg = new TextDecoder().decode(file);
+  return {
+    path: svg.match(/<path d="([^"]*)"/)[1].replace(/\s+/g, " ").trim(),
+    viewBox: svg.match(/viewBox="([^"]*)"/)[1].split(" ").map(Number),
+  };
+}
+
+async function run(createOpenSCAD, source, values, output) {
   const log = [];
   const print = (text) => log.push(text);
   // A finished run leaves state behind, so every render gets a new instance.
   const openscad = (await createOpenSCAD({ print, printErr: print })).getInstance();
   openscad.FS.writeFile("/model.scad", source);
   const code = openscad.callMain([
-    "/model.scad", "-o", "/part.stl", "--export-format=binstl", "--backend=manifold",
-    ...toDefines({ ...values, render_part: renderPart }),
+    "/model.scad", "-o", output, "--backend=manifold",
+    ...(output.endsWith(".stl") ? ["--export-format=binstl"] : []),
+    ...toDefines(values),
   ]);
   const problems = log.filter((line) => /^(WARNING|ERROR)/.test(line));
   if (code !== 0 || problems.length) {
     throw new Error(problems.join("\n") || log.join("\n") || `OpenSCAD stopped with code ${code}`);
   }
-  return { stl: openscad.FS.readFile("/part.stl"), info: parseInfo(log) };
+  return { file: openscad.FS.readFile(output), log };
 }
 
 function parseInfo(log) {

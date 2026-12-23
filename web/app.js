@@ -71,7 +71,7 @@ async function updatePreview(viewer) {
       viewer.setDiffuserVisible(!toggled || $("show-diffuser").checked);
       viewer.show(kinds.map((kind, i) => ({ kind, stl: list[i].stl.buffer })), {
         plate, info,
-        framingKey: `${view}/${settings.parts}/${settings.profile}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
+        framingKey: `${plate}/${settings.parts}/${settings.profile}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
       });
       showSizes(settings);
       showStatus("");
@@ -92,6 +92,7 @@ function showSizes({ parts }) {
   $("size-length").textContent = mm(info.length);
   $("size-width").textContent = mm(diffuserOnly ? info.diffuserWidth : info.bodyWidth);
   $("size-height").textContent = mm(info.bodyHeight);
+  $("size-width").previousElementSibling.textContent = diffuserOnly ? "Width" : "Holder width";
   $("size-height").parentElement.hidden = diffuserOnly;
   $("size-face").textContent = mm(info.faceThickness);
   $("size-face").parentElement.hidden = parts === "holder";
@@ -113,7 +114,7 @@ async function download(part) {
   try {
     const { stl, info: made } = (await renderParts([part], values))[part];
     const strip = values.strip === "custom" ? `${made.stripWidth}mm-strip` : values.strip.replaceAll("_", "-");
-    const angle = values.profile === "corner" ? values.corner_tilt : values.tilt;
+    const angle = { block: values.tilt, flat: 0, corner: values.corner_tilt }[values.profile];
     const filename = `striptease-${values.profile}-${part}-${strip}-${Math.round(made.length)}mm-${angle}deg.stl`;
     await saveFile(filename, stl);
     showMessage(`Saved ${filename}`, true);

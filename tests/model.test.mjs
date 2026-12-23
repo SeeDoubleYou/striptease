@@ -12,6 +12,7 @@ const render = (values, part, code = source) => generate(createOpenSCAD, code, v
 
 const ANGLES = [
   ...[0, 20, 45].map((tilt) => ({ profile: "block", tilt })),
+  { profile: "flat", tilt: 30 }, // the flat profile ignores the tilt
   ...[30, 45, 60].map((corner_tilt) => ({ profile: "corner", corner_tilt })),
 ];
 
@@ -75,7 +76,7 @@ test("the form covers every setting in the model", () => {
 for (const strip of options("strip")) {
   test(`strip ${strip} at several tilts, with screws`, async () => {
     for (const angle of ANGLES) {
-      for (const part of ["holder", "diffuser"]) await checkPart({ strip, ...angle, screw_holes: true }, part);
+      for (const part of ["holder", "diffuser"]) await checkPart({ strip, ...angle, screw_holes: true, diffuser_shape: "round" }, part);
     }
   });
 }
@@ -114,25 +115,25 @@ for (const profile of options("profile")) test(`extreme values of every number o
 
 test("the diffuser snaps in without cutting into the holder or the strip", async () => {
   // Measures the overlap by extruding the 2D profiles.
-  for (const angle of ANGLES) for (const snap_clearance of [0.05, 0.15, 0.5]) {
+  for (const angle of ANGLES) for (const diffuser_shape of options("diffuser_shape")) for (const snap_clearance of [0.05, 0.15, 0.5]) {
     const area = async (shape) => {
       const probe = `${source}\nlinear_extrude(1) { translate([-100, -100]) square(1); ${shape} }`;
-      return volume(readStl((await render({ ...angle, snap_clearance }, "none", probe)).stl)) - 1;
+      return volume(readStl((await render({ ...angle, diffuser_shape, snap_clearance }, "none", probe)).stl)) - 1;
     };
     const diffuser = "diffuser_profile();";
     assert.ok(await area(`intersection() { holder_profile(); ${diffuser} }`) < 1e-3);
     assert.ok(await area(`intersection() { strip_dummy(); ${diffuser} }`) < 1e-3);
     assert.ok(await area(`intersection() { holder_profile(); strip_dummy(); }`) < 1e-3);
     // Pulled out by 0.5 mm, the ridges must catch on the walls.
-    const lifted = `rotate(${angle.tilt ?? angle.corner_tilt}) translate([0, 0.5])
-      rotate(${-(angle.tilt ?? angle.corner_tilt)}) diffuser_profile();`;
+    const degrees = angle.profile === "flat" ? 0 : angle.tilt ?? angle.corner_tilt;
+    const lifted = `rotate(${degrees}) translate([0, 0.5]) rotate(${-degrees}) diffuser_profile();`;
     assert.ok(await area(`intersection() { holder_profile(); ${lifted} }`) > 0.02);
   }
 });
 
 for (const profile of options("profile")) {
   test(`screw holes leave the rims of the ${profile} profile whole`, async () => {
-    const angles = profile === "block" ? [0, 10, 20, 25, 30, 35, 45] : [30, 40, 45, 50, 60];
+    const angles = { block: [0, 10, 20, 25, 30, 35, 45], flat: [0], corner: [30, 40, 45, 50, 60] }[profile];
     for (const strip of ["custom", "hue_plus_v4"]) for (const angle of angles) for (const screw_head_diameter of [6.5, 10]) {
       const probe = `${source}
         translate([-200, -200, 0]) cube(1);
@@ -149,6 +150,19 @@ for (const profile of options("profile")) {
       const values = { profile, strip, screw_head_diameter, screw_holes: true, tilt: angle, corner_tilt: angle, custom_length: 40 };
       const cut = volume(readStl((await render(values, "none", probe)).stl)) - 1;
       assert.ok(cut < 0.01, `${strip}, ${angle} degrees, head ${screw_head_diameter}: ${cut} mm3 cut away`);
+
+      if (profile === "corner") continue;
+      // The head has to end up below the strip.
+      const head = `${source}
+        translate([-200, -200, 0]) cube(1);
+        intersection() {
+          linear_extrude(part_length) strip_dummy();
+          translate([(reach_left(screw_angle) + reach_right(screw_angle)) / 2 / cos(screw_lean), 0, part_length / 2])
+            rotate([-90, 0, screw_lean]) cylinder(d = screw_head_diameter,
+              h = screw_seat / cos(screw_lean) + screw_head_diameter / 2 * tan(screw_lean) + screw_cone - 0.01);
+        }`;
+      const raised = volume(readStl((await render(values, "none", head)).stl)) - 1;
+      assert.ok(raised < 0.01, `${strip}, ${angle} degrees, head ${screw_head_diameter}: raises the strip`);
     }
   });
 }

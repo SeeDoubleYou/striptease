@@ -10,11 +10,11 @@
 // Which parts to make
 parts = "both"; // [both:Holder and diffuser, holder:Holder only, diffuser:Diffuser only]
 // Shape of the holder
-profile = "block"; // [block:Block with a flat back, corner:Slim corner]
+profile = "block"; // [block:Block, flat:Low and flat, corner:Slim corner]
 
 /* [LED strip] */
 // Strip brand and type
-strip = "custom"; // [custom:Custom size, hue_plus_v4:Philips Hue Lightstrip Plus V4, hue_plus_v3:Philips Hue Lightstrip Plus V3, hue_solo:Philips Hue Solo, hue_flux:Philips Hue Flux, hue_essential:Philips Hue Essential, ikea_ormanas:IKEA ORMANÄS]
+strip = "custom"; // [custom:Custom size, hue_plus_v4:Philips Hue Lightstrip Plus V4 (15 mm), hue_plus_v3:Philips Hue Lightstrip Plus V3 (15 mm), hue_solo:Philips Hue Solo (14 mm), hue_flux:Philips Hue Flux (14.5 mm), hue_essential:Philips Hue Essential (9.8 mm), ikea_ormanas:IKEA ORMANÄS (12 mm)]
 // Strip width
 custom_strip_width = 10; // [4:0.1:30]
 // Strip thickness including the LEDs
@@ -41,7 +41,7 @@ tilt = 0; // [0:1:45]
 corner_tilt = 45; // [30:1:60]
 
 /* [Mounting] */
-// Add countersunk screw holes. If a steep tilt leaves no room for a screwdriver, they move to tabs beside the holder.
+// Add countersunk screw holes. On a steeply tilted block the screws go in at a slight slant, so a screwdriver can reach them.
 screw_holes = false;
 // Hole diameter
 screw_diameter = 3.4; // [2:0.1:5]
@@ -49,6 +49,8 @@ screw_diameter = 3.4; // [2:0.1:5]
 screw_head_diameter = 6.5; // [4:0.1:10]
 
 /* [Diffuser] */
+// Shape of the diffuser
+diffuser_shape = "flat"; // [flat:Flat, round:Rounded]
 // Diffuser printing material
 diffuser_material = "white"; // [white:White PLA or PETG, translucent:Translucent PLA or PETG]
 // How strongly the light is spread
@@ -57,8 +59,8 @@ diffusion = "medium"; // [light:Light, medium:Medium, strong:Strong, custom:Cust
 custom_diffuser_thickness = 1; // [0.4:0.1:4]
 // Distance between strip and diffuser. More distance hides the separate LEDs.
 light_gap = 8; // [6:0.5:25]
-// Space between strip and diffuser. More space hides the separate LEDs but makes the corner larger.
-corner_light_gap = 2; // [1:0.5:20]
+// Space between strip and diffuser. More space hides the separate LEDs but makes the holder larger.
+slim_light_gap = 2; // [1:0.5:20]
 
 /* [Fit and strength] */
 // Holder wall thickness
@@ -69,6 +71,7 @@ snap_clearance = 0.15; // [0.05:0.05:0.5]
 /* [Hidden] */
 // "holder" or "diffuser" renders one part, laid out for printing. The web page
 // also uses "holder_view", "diffuser_view" and "strip_view" for its preview.
+// The "_section" variants are the 2D side views for the shape selectors.
 // "" only shows a preview. MakerWorld uses the mw_ modules below.
 render_part = "";
 
@@ -119,40 +122,49 @@ face = diffusion == "custom" ? custom_diffuser_thickness
     : row(diffusion_table, diffusion)[diffuser_material == "white" ? 1 : 2];
 
 is_corner = profile == "corner";
+is_flat = profile == "flat";
 
-// Cross-section of the block, before tilting. x runs across the strip, y away from the wall.
+// Cross-section of the block and the flat profile, before tilting. x runs
+// across the strip, y away from the wall.
+block_tilt = profile == "block" ? tilt : 0;
 strip_clearance = 0.3;
 leg = 1; // thickness of the diffuser legs
-snap_overlap = 0.25; // how far the ridge reaches into the wall
+hook = 3; // depth of the short diffuser legs on the slim profiles
+// How far the ridge reaches into the wall. Short hooks bend less easily.
+snap_overlap = is_flat || is_corner ? 0.2 : 0.25;
 snap_inset = 1.2; // height of the ridge above the end of the leg
 screw_seat = 0.8; // material under the narrow end of the countersink
-floor_thickness = screw_holes ? screw_seat + (screw_head_diameter - screw_diameter) / 2 : 2;
+screw_cone = (screw_head_diameter - screw_diameter) / 2;
+screw_room = screw_head_diameter + 0.4;
+floor_thickness = screw_holes ? screw_seat + screw_cone : is_flat ? 1.6 : 2;
 
-pocket_width = strip_width + 2 * strip_clearance;
+// Screw heads have to pass through the channel, also with a narrow strip.
+pocket_width = max(strip_width + 2 * strip_clearance, screw_holes && !is_corner ? screw_room : 0);
 slot_width = pocket_width + 2 * (leg + snap_clearance);
 outer_width = slot_width + 2 * wall;
-// The strip sits in a pocket. The diffuser legs stop on the ledge above it, so
-// they never cover the LEDs.
-ledge = floor_thickness + strip_height;
-rim = ledge + light_gap;
-leg_length = light_gap - 0.3;
-snap_y = ledge + 0.3 + snap_inset;
+// In a block the strip sits in a pocket and the diffuser legs stop on the ledge
+// above it. In the flat profile the short legs reach down beside the strip.
+ledge = is_flat ? floor_thickness : floor_thickness + strip_height;
+rim = ledge + (is_flat ? max(strip_height + slim_light_gap, hook + 0.1) : light_gap);
+leg_length = (is_flat ? hook : light_gap) - 0.3;
+snap_y = rim - leg_length + snap_inset;
 
 // Tilting makes the back wider: the body is filled straight down to the wall,
 // which keeps the back flat and the print free of supports.
-block_left = -rim * sin(tilt);
-block_width = outer_width * cos(tilt) + rim * sin(tilt);
-block_height = rim * cos(tilt) + outer_width * sin(tilt);
+block_left = -rim * sin(block_tilt);
+block_width = outer_width * cos(block_tilt) + rim * sin(block_tilt);
+block_height = rim * cos(block_tilt) + outer_width * sin(block_tilt);
 
-// A screwdriver comes in at a right angle to the back. A tilted channel is only
-// partly open from that side. If the screw head does not fit through, the holes
-// move to tabs on the high side, where nothing is in the way.
-screw_cone = (screw_head_diameter - screw_diameter) / 2;
-reach_left = (outer_width - pocket_width) / 2 * cos(tilt) - floor_thickness * sin(tilt);
-reach_right = min(reach_left + pocket_width * cos(tilt),
-    (wall + slot_width) * cos(tilt) - rim * sin(tilt));
-use_tabs = !is_corner && screw_holes && reach_right - reach_left < screw_head_diameter + 0.4;
-tab = screw_head_diameter + 4;
+// Screws sit under the strip, at a right angle to the back where possible. A
+// tilted channel is only partly open from that side, so for steep tilts the
+// screw leans toward the light until its head and the screwdriver fit through.
+// `a` is the angle between the screw and the direction of the light.
+function reach_left(a) = (outer_width - pocket_width) / 2 * cos(a) - floor_thickness * sin(a);
+function reach_right(a) = min(reach_left(a) + pocket_width * cos(a),
+    (wall + slot_width) * cos(a) - rim * sin(a));
+screw_angle = max([for (a = [0:0.5:block_tilt])
+    if (a == 0 || reach_right(a) - reach_left(a) >= screw_room) a]);
+screw_lean = block_tilt - screw_angle;
 
 // Slim corner: two thin legs against two surfaces at a right angle, a sloped
 // platform for the strip and a diffuser across the opening. It is modeled with
@@ -161,9 +173,7 @@ tab = screw_head_diameter + 4;
 slope = min(corner_tilt, 90 - corner_tilt);
 leg_wall = screw_holes ? max(wall, screw_seat + screw_cone) : wall;
 platform = 1.2; // thickness
-hook = 3; // depth of the diffuser hooks
 hook_wall = 1.2; // least material outside a hook
-corner_overlap = 0.2; // like snap_overlap; the shorter hooks bend less easily
 corner_chamfer = 1; // clears paint and sealant in the corner of the room
 // The platform sits where the legs are just far enough apart for the strip.
 platform_v = leg_wall * (sin(slope) + cos(slope)) + pocket_width * sin(slope) * cos(slope);
@@ -172,7 +182,7 @@ hook_room = hook_wall + leg + snap_clearance;
 // Leave room for the light, for the hooks beside the strip on both sides, and
 // for a screwdriver between the hooks.
 opening_v = max(
-    platform_v + strip_height + corner_light_gap,
+    platform_v + strip_height + slim_light_gap,
     hook + (hook_room - strip_left_u) * tan(slope),
     hook + (hook_room + strip_left_u + pocket_width) / tan(slope),
     screw_holes ? hook + ((screw_head_diameter + 0.4 + hook * sin(slope)) / cos(slope)
@@ -186,8 +196,9 @@ short_leg = opening_v / cos(slope);
 
 // Sizes of the chosen profile.
 diffuser_width = is_corner ? opening_width : outer_width;
+face_height = diffuser_shape == "flat" ? face : diffuser_width / 2 * sin(45);
 body_width = is_corner ? (corner_tilt > 45 ? short_leg : long_leg)
-    : block_width + (use_tabs ? tab : 0);
+    : block_width;
 body_height = is_corner ? (corner_tilt > 45 ? long_leg : short_leg) : block_height;
 body_left = is_corner ? -body_width : block_left;
 // Lying on its short leg, every sloped face of a corner prints without supports.
@@ -214,10 +225,10 @@ part_length = max(10, length_wanted);
 module block_profile() {
     difference() {
         hull() {
-            rotate(tilt) square([outer_width, rim]);
+            rotate(block_tilt) square([outer_width, rim]);
             translate([block_left, 0]) square([block_width, 0.01]);
         }
-        rotate(tilt) {
+        rotate(block_tilt) {
             translate([(outer_width - pocket_width) / 2, floor_thickness])
                 square([pocket_width, rim]);
             translate([wall, ledge]) square([slot_width, rim]);
@@ -230,7 +241,8 @@ module block_profile() {
 }
 
 module block_diffuser_profile() {
-    translate([0, rim]) square([outer_width, face]);
+    leg_inside = (outer_width - slot_width) / 2 + snap_clearance + leg;
+    diffuser_face(0, outer_width, leg_inside, outer_width - leg_inside, rim);
     for (side = [0, 1]) translate([outer_width / 2, 0]) mirror([side, 0]) {
         translate([-slot_width / 2 + snap_clearance, rim - leg_length])
             square([leg, leg_length + face / 2]);
@@ -241,6 +253,32 @@ module block_diffuser_profile() {
                 square([(outer_width - slot_width) / 2 + snap_clearance + leg / 2, rim]);
         }
     }
+}
+
+// The visible part of the diffuser, from `left` and standing on y = `base`. The
+// legs are at inside_left and inside_right. The rounded face is a half circle
+// with a flat top: it prints on that top, and flatter curves would need supports.
+module diffuser_face(left, width, inside_left, inside_right, base) {
+    if (diffuser_shape == "flat") translate([left, base]) square([width, face]);
+    else translate([left + width / 2, base]) difference() {
+        dome(width);
+        // Hollow, narrowing at 45 degrees toward the legs.
+        intersection() {
+            offset(delta = -face) union() {
+                dome(width);
+                translate([-width / 2, -width]) square([width, width + 0.01]);
+            }
+            translate([-left - width / 2, 0]) polygon([
+                [inside_left, -1], [inside_right, -1], [inside_right, 0],
+                [inside_right + width, width], [inside_left - width, width], [inside_left, 0]]);
+        }
+    }
+}
+
+module dome(width) {
+    polygon([
+        for (a = [0:5:45]) width / 2 * [cos(a), sin(a)],
+        for (a = [135:5:180]) width / 2 * [cos(a), sin(a)]]);
 }
 
 // Diamond with 45 degree flanks, so it prints without supports.
@@ -271,20 +309,21 @@ module corner_profile() {
             translate([hook_left, opening_v - hook - 0.01])
                 square([hook_right - hook_left, hook + 1]);
             for (u = [hook_left, hook_right])
-                translate([u, opening_v - hook + snap_inset]) ridge(corner_overlap + 0.1);
+                translate([u, opening_v - hook + snap_inset]) ridge(snap_overlap + 0.1);
         }
     }
 }
 
 module corner_diffuser_profile() {
-    translate([opening_left, opening_v]) square([opening_width, face]);
+    diffuser_face(opening_left, opening_width, hook_left + snap_clearance + leg,
+        hook_right - snap_clearance - leg, opening_v);
     for (side = [0, 1])
         translate([side == 0 ? hook_left : hook_right, 0]) mirror([side, 0]) {
             translate([snap_clearance, opening_v - hook + 0.3])
                 square([leg, hook - 0.3 + face / 2]);
             intersection() {
                 translate([snap_clearance, opening_v - hook + snap_inset])
-                    ridge(corner_overlap + snap_clearance);
+                    ridge(snap_overlap + snap_clearance);
                 translate([-1, 0]) square([1 + snap_clearance + leg / 2, opening_v]);
             }
         }
@@ -297,7 +336,7 @@ module holder_profile() {
 
 module diffuser_profile() {
     if (is_corner) corner_mirror() rotate(slope) corner_diffuser_profile();
-    else rotate(tilt) block_diffuser_profile();
+    else rotate(block_tilt) block_diffuser_profile();
 }
 
 screw_inset = min(15, part_length / 2);
@@ -306,23 +345,16 @@ screw_positions = [for (i = [0:screw_count - 1]) screw_count == 1 ? part_length 
     : screw_inset + i * (part_length - 2 * screw_inset) / (screw_count - 1)];
 
 // Drills from y = 0 upward: screw hole, countersink and room for a screwdriver.
-module screw_bore(x, z, depth) {
-    translate([x, 0, z]) rotate([-90, 0, 0]) {
-        translate([0, 0, -1]) cylinder(d = screw_diameter, h = depth + 2, $fn = 48);
-        translate([0, 0, screw_seat])
+// The hole leans by `lean` degrees and crosses y = 0 at x.
+module screw_bore(x, z, depth, lean = 0) {
+    seat = screw_seat / cos(lean) + screw_head_diameter / 2 * tan(lean);
+    translate([x, 0, z]) rotate([-90, 0, lean]) {
+        translate([0, 0, -screw_diameter]) cylinder(d = screw_diameter, h = depth, $fn = 48);
+        translate([0, 0, seat])
             cylinder(d1 = screw_diameter, d2 = screw_head_diameter, h = screw_cone, $fn = 48);
-        translate([0, 0, screw_seat + screw_cone - 0.01])
-            cylinder(d = screw_head_diameter, h = depth + 2, $fn = 48);
+        translate([0, 0, seat + screw_cone - 0.01])
+            cylinder(d = screw_head_diameter, h = depth, $fn = 48);
     }
-}
-
-module screw_tab(z) {
-    right = block_left + block_width;
-    translate([0, screw_seat + screw_cone, z]) rotate([90, 0, 0])
-        linear_extrude(screw_seat + screw_cone) hull() {
-            translate([right + tab / 2, 0]) circle(d = tab, $fn = 48);
-            translate([right - 0.5, -tab / 2]) square([0.5, tab]);
-        }
 }
 
 // Both parts run along z here, in their mounted position.
@@ -332,15 +364,13 @@ module holder() {
         // Through the long leg, centered between the hooks.
         x = (hook_left * cos(slope) - (opening_v - hook) * sin(slope)
             + hook_right * cos(slope) - opening_v * sin(slope)) / 2;
-        if (screw_holes) for (z = screw_positions) screw_bore(x, z, short_leg);
+        if (screw_holes) for (z = screw_positions) screw_bore(x, z, 2 * long_leg);
     }
     else difference() {
-        union() {
-            linear_extrude(part_length, convexity = 6) block_profile();
-            if (use_tabs) for (z = screw_positions) screw_tab(z);
-        }
-        x = use_tabs ? block_left + block_width + tab / 2 : (reach_left + reach_right) / 2;
-        if (screw_holes) for (z = screw_positions) screw_bore(x, z, block_height);
+        linear_extrude(part_length, convexity = 6) block_profile();
+        x = (reach_left(screw_angle) + reach_right(screw_angle)) / 2 / cos(screw_lean);
+        if (screw_holes) for (z = screw_positions)
+            screw_bore(x, z, 2 * (block_height + block_width), screw_lean);
     }
 }
 
@@ -367,9 +397,9 @@ module holder_print() {
 module diffuser_print() {
     // Face down.
     on_bed(0) linear_extrude(part_length, convexity = 6) rotate(180)
-        if (is_corner) translate([-opening_left - opening_width / 2, -opening_v - face])
+        if (is_corner) translate([-opening_left - opening_width / 2, -opening_v - face_height])
             corner_diffuser_profile();
-        else translate([-outer_width / 2, -rim - face]) block_diffuser_profile();
+        else translate([-outer_width / 2, -rim - face_height]) block_diffuser_profile();
 }
 
 // Turn a mounted part so that its back lies on the xy plane.
@@ -380,8 +410,8 @@ module mounted() {
 // Stand-in for the LED strip, for previews only.
 module strip_dummy() {
     if (is_corner) corner_mirror() rotate(slope)
-        translate([strip_left_u + strip_clearance, platform_v]) square([strip_width, strip_height]);
-    else rotate(tilt) translate([(outer_width - strip_width) / 2, floor_thickness])
+        translate([strip_left_u + (pocket_width - strip_width) / 2, platform_v]) square([strip_width, strip_height]);
+    else rotate(block_tilt) translate([(outer_width - strip_width) / 2, floor_thickness])
         square([strip_width, strip_height]);
 }
 
@@ -415,4 +445,7 @@ else if (render_part == "diffuser") diffuser_print();
 else if (render_part == "holder_view") mounted() holder();
 else if (render_part == "diffuser_view") mounted() diffuser();
 else if (render_part == "strip_view") mounted() linear_extrude(part_length) strip_dummy();
+else if (render_part == "holder_section") holder_profile();
+else if (render_part == "diffuser_section") diffuser_profile();
+else if (render_part == "strip_section") strip_dummy();
 else if ($preview) assembly();

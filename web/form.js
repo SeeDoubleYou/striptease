@@ -1,11 +1,14 @@
 // Builds the settings form from the parsed customizer parameters.
 
+// Choices shown as pictures. The build draws previews/<name>-<value>.svg.
+export const PREVIEWED = ["profile", "diffuser_shape"];
+
 // Fields that only matter for certain values of other fields.
 const VISIBLE = {
   tilt: (v) => v.profile === "block",
   corner_tilt: (v) => v.profile === "corner",
   light_gap: (v) => v.profile === "block",
-  corner_light_gap: (v) => v.profile === "corner",
+  slim_light_gap: (v) => v.profile !== "block",
   custom_strip_width: (v) => v.strip === "custom",
   custom_strip_height: (v) => v.strip === "custom",
   custom_length: (v) => v.length_mode === "custom",
@@ -15,6 +18,7 @@ const VISIBLE = {
   screw_diameter: (v) => v.parts !== "diffuser" && v.screw_holes,
   screw_head_diameter: (v) => v.parts !== "diffuser" && v.screw_holes,
   diffuser_material: (v) => v.parts !== "holder" && v.diffusion !== "custom",
+  diffuser_shape: (v) => v.parts !== "holder",
   diffusion: (v) => v.parts !== "holder",
   custom_diffuser_thickness: (v) => v.parts !== "holder" && v.diffusion === "custom",
 };
@@ -96,6 +100,21 @@ function buildField(parameter, onInput) {
     row.classList.add("switch");
     row.append(labelElement);
     return finish((value) => { input.checked = value; });
+  }
+  if (type === "choice" && PREVIEWED.includes(name)) {
+    const group = element("div", { className: "pictures", id: name });
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", label);
+    const inputs = parameter.options.map((option) => {
+      const input = element("input", { type: "radio", name, value: option.value });
+      input.addEventListener("change", () => onInput(input.value));
+      const card = element("label");
+      card.append(input, element("img", { src: `previews/${name}-${option.value}.svg`, alt: "" }), option.label);
+      group.append(card);
+      return input;
+    });
+    row.append(element("p", { className: "label", textContent: label }), group);
+    return finish((value) => { for (const input of inputs) input.checked = input.value === value; });
   }
   if (type === "choice") {
     const select = element("select", { id: name });

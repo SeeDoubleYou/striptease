@@ -1,7 +1,11 @@
 // Assemble the static site in dist/. There is no bundling: the page loads the
 // OpenSCAD model and the libraries as plain files.
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { createOpenSCAD } from "openscad-wasm";
+import { parseParameters } from "../web/customizer.js";
+import { PREVIEWED } from "../web/form.js";
+import { generateSection } from "../web/generate.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = `${root}/dist`;
@@ -23,4 +27,35 @@ for (const [from, to] of [
 ]) {
   await cp(`${modules}/${from}`, `${dist}/vendor/${to}`);
 }
+await buildPreviews();
 console.log("Built dist/");
+
+// Side views for the shape selectors, drawn by the model with its default
+// settings. All options of one selector share the same scale.
+async function buildPreviews() {
+  const source = await readFile(`${root}/model/striptease.scad`, "utf8");
+  const colors = { holder: "#1b1a17", strip: "#d9480f", diffuser: "#ffffff" };
+  await mkdir(`${dist}/previews`);
+  for (const { name, options } of parseParameters(source).filter((p) => PREVIEWED.includes(p.name))) {
+    const views = await Promise.all(options.map(async ({ value }) => {
+      const layers = await Promise.all(Object.entries(colors).map(async ([part, color]) => (
+        { color, ...await generateSection(createOpenSCAD, source, { [name]: value }, `${part}_section`) }
+      )));
+      const left = Math.min(...layers.map(({ viewBox: [x] }) => x));
+      const top = Math.min(...layers.map(({ viewBox: [, y] }) => y));
+      const right = Math.max(...layers.map(({ viewBox: [x, , w] }) => x + w));
+      const bottom = Math.max(...layers.map(({ viewBox: [, y, , h] }) => y + h));
+      return { value, layers, left, top, right, bottom };
+    }));
+    const width = Math.max(...views.map((v) => v.right - v.left)) + 2;
+    const height = Math.max(...views.map((v) => v.bottom - v.top)) + 2;
+    for (const { value, layers, left, right, bottom } of views) {
+      const box = [(left + right - width) / 2, bottom + 1 - height, width, height];
+      const paths = layers.map(({ color, path }) => `<path fill="${color}" fill-rule="evenodd" d="${path}"/>`);
+      await writeFile(
+        `${dist}/previews/${name}-${value}.svg`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.join(" ")}">${paths.join("")}</svg>\n`,
+      );
+    }
+  }
+}
