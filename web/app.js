@@ -131,7 +131,7 @@ function loadSettings(parameters) {
 }
 
 async function start() {
-  const response = await fetch("striptease.scad");
+  const response = await fetch("striptease.scad.txt");
   if (!response.ok) throw new Error(`The model could not be loaded (${response.status}).`);
   source = await response.text();
   const parameters = parseParameters(source);

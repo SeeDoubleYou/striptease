@@ -9,7 +9,8 @@ const dist = `${root}/dist`;
 await rm(dist, { recursive: true, force: true });
 await mkdir(`${dist}/vendor`, { recursive: true });
 await cp(`${root}/web`, dist, { recursive: true });
-await cp(`${root}/model/striptease.scad`, `${dist}/striptease.scad`);
+// Served as text, because some hosts refuse the unknown .scad file type.
+await cp(`${root}/model/striptease.scad`, `${dist}/striptease.scad.txt`);
 await cp(`${root}/LICENSE`, `${dist}/LICENSE.txt`);
 
 const modules = `${root}/node_modules`;
