@@ -30,6 +30,7 @@ export function createViewer(container) {
   const render = () => renderer.render(scene, camera);
   controls.addEventListener("change", render);
 
+  let diffuserVisible = true;
   let framedKey = null;
   let frame = null;
 
@@ -79,6 +80,8 @@ export function createViewer(container) {
       new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: kind === "holder" ? 0.9 : 0.35 }),
     ));
     mesh.position.x = offsetX;
+    mesh.name = kind;
+    mesh.visible = kind !== "diffuser" || diffuserVisible;
     content.add(mesh);
   }
 
@@ -96,6 +99,13 @@ export function createViewer(container) {
   }
 
   return {
+    // Hides or shows the diffuser in what is on screen and in later previews.
+    setDiffuserVisible(visible) {
+      diffuserVisible = visible;
+      const diffuser = content.getObjectByName("diffuser");
+      if (diffuser) diffuser.visible = visible;
+      render();
+    },
     // parts: [{ kind, stl }]. Keeps the camera while framingKey stays the same.
     show(parts, { plate, info, framingKey }) {
       clear();

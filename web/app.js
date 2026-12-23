@@ -61,14 +61,17 @@ async function updatePreview(viewer) {
     const settings = values;
     const plate = view === "plate";
     const kinds = chosenParts(settings);
-    if (!plate && settings.parts === "holder") kinds.push("strip");
+    if (!plate && settings.parts !== "diffuser") kinds.push("strip");
     try {
       const results = await renderParts(kinds.map((kind) => (plate ? kind : `${kind}_view`)), settings);
       const list = Object.values(results);
       info = list[0].info;
+      const toggled = !plate && settings.parts === "both";
+      $("diffuser-toggle").hidden = !toggled;
+      viewer.setDiffuserVisible(!toggled || $("show-diffuser").checked);
       viewer.show(kinds.map((kind, i) => ({ kind, stl: list[i].stl.buffer })), {
         plate, info,
-        framingKey: `${view}/${settings.parts}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
+        framingKey: `${view}/${settings.parts}/${settings.profile}/${Math.round(info.length / 40)}/${info.bedWidth}x${info.bedDepth}`,
       });
       showSizes(settings);
       showStatus("");
@@ -110,7 +113,8 @@ async function download(part) {
   try {
     const { stl, info: made } = (await renderParts([part], values))[part];
     const strip = values.strip === "custom" ? `${made.stripWidth}mm-strip` : values.strip.replaceAll("_", "-");
-    const filename = `striptease-${part}-${strip}-${Math.round(made.length)}mm-${values.tilt}deg.stl`;
+    const angle = values.profile === "corner" ? values.corner_tilt : values.tilt;
+    const filename = `striptease-${values.profile}-${part}-${strip}-${Math.round(made.length)}mm-${angle}deg.stl`;
     await saveFile(filename, stl);
     showMessage(`Saved ${filename}`, true);
   } catch (error) {
@@ -145,6 +149,7 @@ async function start() {
   });
   $("settings").addEventListener("submit", (event) => event.preventDefault());
   $("reset").addEventListener("click", () => form.reset());
+  $("show-diffuser").addEventListener("change", (event) => viewer.setDiffuserVisible(event.target.checked));
   for (const name of ["mounted", "plate"]) {
     $(`view-${name}`).addEventListener("click", () => {
       view = name;

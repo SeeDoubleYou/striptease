@@ -10,6 +10,11 @@ const parameters = parseParameters(source);
 const options = (name) => parameters.find((p) => p.name === name).options.map((o) => o.value);
 const render = (values, part, code = source) => generate(createOpenSCAD, code, values, part);
 
+const ANGLES = [
+  ...[0, 20, 45].map((tilt) => ({ profile: "block", tilt })),
+  ...[30, 45, 60].map((corner_tilt) => ({ profile: "corner", corner_tilt })),
+];
+
 function readStl(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const triangles = [];
@@ -69,23 +74,25 @@ test("the form covers every setting in the model", () => {
 
 for (const strip of options("strip")) {
   test(`strip ${strip} at several tilts, with screws`, async () => {
-    for (const tilt of [0, 20, 45]) {
-      for (const part of ["holder", "diffuser"]) await checkPart({ strip, tilt, screw_holes: true }, part);
+    for (const angle of ANGLES) {
+      for (const part of ["holder", "diffuser"]) await checkPart({ strip, ...angle, screw_holes: true }, part);
     }
   });
 }
 
 for (const printer of options("printer")) {
   test(`fitted lengths on ${printer}`, async () => {
-    const lengths = {};
-    for (const length_mode of ["bed", "diagonal"]) {
-      for (const part of ["holder", "diffuser"]) {
-        const info = await checkPart({ printer, length_mode, tilt: 30 }, part);
-        assert.equal(info.fits, true);
-        lengths[length_mode] = info.length;
+    for (const profile of options("profile")) {
+      const lengths = {};
+      for (const length_mode of ["bed", "diagonal"]) {
+        for (const part of ["holder", "diffuser"]) {
+          const info = await checkPart({ printer, profile, length_mode, tilt: 30, corner_tilt: 35 }, part);
+          assert.equal(info.fits, true);
+          lengths[length_mode] = info.length;
+        }
       }
+      assert.ok(lengths.diagonal > lengths.bed);
     }
-    assert.ok(lengths.diagonal > lengths.bed);
   });
 }
 
@@ -93,11 +100,11 @@ test("a part that is too long is reported", async () => {
   assert.equal((await render({ printer: "bambu_180", custom_length: 400 }, "holder")).info.fits, false);
 });
 
-test("the extreme values of every number still give printable parts", async () => {
+for (const profile of options("profile")) test(`extreme values of every number on the ${profile} profile`, async () => {
   for (const { name, type, min, max } of parameters) {
     if (type !== "number") continue;
     for (const value of [min, max]) {
-      const values = { printer: "custom", diffusion: "custom", screw_holes: true, tilt: 10, [name]: value };
+      const values = { profile, printer: "custom", diffusion: "custom", screw_holes: true, tilt: 10, [name]: value };
       for (const part of ["holder", "diffuser"]) {
         await checkPart(values, part).catch((error) => assert.fail(`${name}=${value} ${part}: ${error.message}`));
       }
@@ -107,20 +114,44 @@ test("the extreme values of every number still give printable parts", async () =
 
 test("the diffuser snaps in without cutting into the holder or the strip", async () => {
   // Measures the overlap by extruding the 2D profiles.
-  for (const tilt of [0, 45]) for (const snap_clearance of [0.05, 0.15, 0.5]) {
+  for (const angle of ANGLES) for (const snap_clearance of [0.05, 0.15, 0.5]) {
     const area = async (shape) => {
       const probe = `${source}\nlinear_extrude(1) { translate([-100, -100]) square(1); ${shape} }`;
-      return volume(readStl((await render({ tilt, snap_clearance }, "none", probe)).stl)) - 1;
+      return volume(readStl((await render({ ...angle, snap_clearance }, "none", probe)).stl)) - 1;
     };
-    const diffuser = "rotate(tilt) diffuser_profile();";
+    const diffuser = "diffuser_profile();";
     assert.ok(await area(`intersection() { holder_profile(); ${diffuser} }`) < 1e-3);
     assert.ok(await area(`intersection() { strip_dummy(); ${diffuser} }`) < 1e-3);
     assert.ok(await area(`intersection() { holder_profile(); strip_dummy(); }`) < 1e-3);
     // Pulled out by 0.5 mm, the ridges must catch on the walls.
-    const lifted = "rotate(tilt) translate([0, 0.5]) diffuser_profile();";
+    const lifted = `rotate(${angle.tilt ?? angle.corner_tilt}) translate([0, 0.5])
+      rotate(${-(angle.tilt ?? angle.corner_tilt)}) diffuser_profile();`;
     assert.ok(await area(`intersection() { holder_profile(); ${lifted} }`) > 0.02);
   }
 });
+
+for (const profile of options("profile")) {
+  test(`screw holes leave the rims of the ${profile} profile whole`, async () => {
+    const angles = profile === "block" ? [0, 10, 20, 25, 30, 35, 45] : [30, 40, 45, 50, 60];
+    for (const strip of ["custom", "hue_plus_v4"]) for (const angle of angles) for (const screw_head_diameter of [6.5, 10]) {
+      const probe = `${source}
+        translate([-200, -200, 0]) cube(1);
+        difference() {
+          intersection() {
+            linear_extrude(part_length) holder_profile();
+            rotate(${angle}) translate([-200, is_corner ? platform_v + 0.01 : floor_thickness + 0.01, 0]) cube(400);
+            // The hole itself goes through the long leg of a corner.
+            if (is_corner) corner_mirror() translate([-200, leg_wall + 0.01, 0]) cube(400);
+            else translate([-200, 0, 0]) cube(400);
+          }
+          holder();
+        }`;
+      const values = { profile, strip, screw_head_diameter, screw_holes: true, tilt: angle, corner_tilt: angle, custom_length: 40 };
+      const cut = volume(readStl((await render(values, "none", probe)).stl)) - 1;
+      assert.ok(cut < 0.01, `${strip}, ${angle} degrees, head ${screw_head_diameter}: ${cut} mm3 cut away`);
+    }
+  });
+}
 
 function volume(triangles) {
   return triangles.reduce((sum, [a, b, c]) => sum + (

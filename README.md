@@ -3,8 +3,8 @@
 A generator for 3D printable LED strip holders. Set the length, angle and strip
 width, pick the parts you want, and export them for printing.
 
-> **Status:** the straight holder with its snap-on diffuser works, in OpenSCAD
-> and on the web page. Corner pieces are not built yet. The fit has not been
+> **Status:** two straight holders with a snap-on diffuser work, in OpenSCAD and
+> on the web page: a block with a flat back, and a slim corner profile. Corner pieces are not built yet. The fit has not been
 > test printed, and the model has not been uploaded to MakerWorld yet.
 
 ## Two ways to use it
@@ -19,9 +19,11 @@ width, pick the parts you want, and export them for printing.
 - **Strip width:** presets by brand and version (such as Philips Hue Lightstrip
   V2), or a custom value.
 - **Length:** presets by printer or bed size, or a custom value.
+- **Profile:** a block with a flat back, or a slim corner that sits against two
+  surfaces.
 - **Angle:** the tilt of the light, so the holder can aim the strip (for example
   45° under a cabinet). Sensible defaults, or a custom value.
-- **Mounting:** a flat back for double-sided tape, with optional screw holes.
+- **Mounting:** flat surfaces for double-sided tape, with optional screw holes.
 - **Diffuser:** levels of diffusion based on the printing material.
 - **Export selection:** any combination of these parts, each with or without a
   diffuser:

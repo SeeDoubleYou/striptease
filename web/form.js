@@ -2,6 +2,10 @@
 
 // Fields that only matter for certain values of other fields.
 const VISIBLE = {
+  tilt: (v) => v.profile === "block",
+  corner_tilt: (v) => v.profile === "corner",
+  light_gap: (v) => v.profile === "block",
+  corner_light_gap: (v) => v.profile === "corner",
   custom_strip_width: (v) => v.strip === "custom",
   custom_strip_height: (v) => v.strip === "custom",
   custom_length: (v) => v.length_mode === "custom",
@@ -15,7 +19,7 @@ const VISIBLE = {
   custom_diffuser_thickness: (v) => v.parts !== "holder" && v.diffusion === "custom",
 };
 
-const unit = (name) => (name === "tilt" ? "°" : "mm");
+const unit = (name) => (name.endsWith("tilt") ? "°" : "mm");
 
 export function defaults(parameters) {
   return Object.fromEntries(parameters.map(({ name, value }) => [name, value]));
