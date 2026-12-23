@@ -3,6 +3,8 @@
 A generator for 3D printable LED strip holders. Set the length, angle and strip
 width, pick the parts you want, and export them for printing.
 
+**[Open the generator](https://seedoubleyou.github.io/striptease/)**
+
 > **Status:** three straight holders with a flat or rounded snap-on diffuser
 > work, in OpenSCAD and on the web page: a block, a low flat profile and a slim
 > corner. Corner pieces are not built yet. The fit has not been
@@ -54,7 +56,8 @@ npm start   # builds dist/ and serves it on http://localhost:8080
 npm test    # generates parts with OpenSCAD and checks them
 ```
 
-`dist/` is a static site that any web host can serve. To use the model without
+`dist/` is a static site that any web host can serve. A GitHub Action tests and
+builds every pull request, and publishes `main` to GitHub Pages. To use the model without
 the page, open `model/striptease.scad` in OpenSCAD 2021.01 or later. Preview shows
 both parts; set `render_part` to `"holder"` or `"diffuser"` before exporting.
 
