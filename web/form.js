@@ -43,6 +43,20 @@ const VISIBLE = {
 
 const unit = (name) => (name.endsWith("tilt") ? "°" : name === "roundness" ? "%" : "mm");
 
+// In a whole run, the plan decides these.
+const PLANNED = ["piece", "length_mode", "custom_length", "cap_ends", "cap_cover", "left_end", "right_end"];
+
+function isVisible(name, values, run) {
+  if (run) {
+    if (PLANNED.includes(name)) return false;
+    if (name === "corner_length") return run.corners.length > 0;
+    if (name === "cable_opening") return run.caps && values.parts !== "diffuser";
+    if (name === "connector_clearance") return values.parts !== "diffuser";
+    return VISIBLE[name]?.({ ...values, piece: "straight" }) ?? true;
+  }
+  return VISIBLE[name]?.(values) ?? true;
+}
+
 export function defaults(parameters) {
   return Object.fromEntries(parameters.map(({ name, value }) => [name, value]));
 }
@@ -62,9 +76,10 @@ export function buildForm(container, parameters, initial, onChange) {
   const values = { ...initial };
   const rows = new Map();
   const sections = new Map();
+  let run = null;
 
   const refresh = () => {
-    for (const [name, { row }] of rows) row.hidden = VISIBLE[name] ? !VISIBLE[name](values) : false;
+    for (const [name, { row }] of rows) row.hidden = !isVisible(name, values, run);
     for (const section of sections.values()) {
       section.hidden = [...section.querySelectorAll(".field")].every((row) => row.hidden);
     }
@@ -90,6 +105,11 @@ export function buildForm(container, parameters, initial, onChange) {
   refresh();
 
   return {
+    // Shows the settings for a whole run, or for a single piece without one.
+    setRun(value) {
+      run = value;
+      refresh();
+    },
     reset() {
       Object.assign(values, defaults(parameters));
       for (const { name } of parameters) rows.get(name).show(values[name]);
@@ -170,6 +190,6 @@ function buildField(parameter, onInput) {
   return finish(show);
 }
 
-function element(tag, properties = {}) {
+export function element(tag, properties = {}) {
   return Object.assign(document.createElement(tag), properties);
 }

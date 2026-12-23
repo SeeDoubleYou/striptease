@@ -23,6 +23,8 @@ for (const [from, to] of [
   ["three/build/three.module.min.js", "three.module.min.js"],
   ["three/examples/jsm/controls/OrbitControls.js", "OrbitControls.js"],
   ["three/examples/jsm/loaders/STLLoader.js", "STLLoader.js"],
+  ["fflate/esm/browser.js", "fflate.js"],
+  ["fflate/LICENSE", "fflate-LICENSE.txt"],
   ["three/LICENSE", "three-LICENSE.txt"],
 ]) {
   await cp(`${modules}/${from}`, `${dist}/vendor/${to}`);

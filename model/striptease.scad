@@ -97,6 +97,8 @@ connector_clearance = 0.15; // [0.05:0.05:0.5]
 /* [Hidden] */
 // "holder" or "diffuser" renders one part, laid out for printing. The web page
 // also uses "holder_view", "diffuser_view" and "strip_view" for its preview.
+// The "_placed" variants start at the origin and run along x, to build a whole
+// run from them. "info" only reports the sizes.
 // The "_section" and "_icon" variants are the 2D views for the shape selectors.
 // "" only shows a preview. MakerWorld uses the mw_ modules below.
 render_part = "";
@@ -242,6 +244,8 @@ print_width = is_corner ? short_leg : body_width;
 // Press the piece with the slot down onto the tab.
 tab_length = length_mode == "custom" && !is_turn ? min(12, custom_length / 2 - 7) : 12;
 tab_hook = 1.5; // how far the head is wider than the neck, on each side
+// Shorter pieces get a shorter tab, which does not lock into a full slot.
+shortest_run_piece = 38;
 // In a corner the tab fills the short leg between the long leg and the rim.
 tab_from = is_corner ? leg_wall + 1 : 0.3;
 tab_width = (is_corner ? (opening_v - hook) / cos(slope) - 1 : slot_width - 0.3) - tab_from;
@@ -292,6 +296,10 @@ arm = max(corner_length, turn_connector_room + 2, screw_holes ? turn_screw_z + s
 miter_z = arm + max(along_turn(face_height));
 turn_side = miter_z - min(along_turn(0)); // longest edge of an arm
 diffuser_side = miter_z - min(along_turn(face_height));
+
+// Distance along the wall that a corner covers on each side. It is measured to
+// the corner of the wall, or for a turn on one surface to its outside edge.
+turn_reach = is_corner || turn * [1, 0] == 0 ? miter_z : turn_side;
 
 // Holders lie on the side that carries the connectors: the back, or the short
 // leg of a slim corner. A turn in that plane, or up from it, prints in one piece.
@@ -860,6 +868,19 @@ module piece_strip_view() {
     else linear_extrude(part_length) strip_dummy();
 }
 
+// Without centering. The caps belong at x = 0, before or after a run.
+module placed_holder() {
+    rotate([90, 0, 90]) mirror_if_needed()
+        if (is_turn) turn_holder();
+        else if (is_caps) caps(0, 0);
+        else unmirrored_holder();
+}
+
+module placed_diffuser() {
+    if (!is_caps) rotate([90, 0, 90])
+        if (is_turn) mirror_if_needed() turn_diffuser(); else diffuser();
+}
+
 // The ends of the holder that the caps go on, for previews only.
 module context_view() {
     if (is_caps) piece_mounted() difference() {
@@ -955,13 +976,17 @@ module mw_assembly_view() {
 // The web page reads this line to show the resulting sizes.
 echo("STRIPTEASE", shown_length, body_width, body_height, diffuser_width, face,
     strip_width, strip_height, fits, print_angle,
-    bed_width + 2 * bed_margin, bed_depth + 2 * bed_margin, longest);
+    bed_width + 2 * bed_margin, bed_depth + 2 * bed_margin, longest,
+    is_turn ? turn_reach : 0, is_turn ? miter_z : 0, shortest_run_piece);
 
 if (render_part == "holder") piece_holder_print();
 else if (render_part == "diffuser") piece_diffuser_print();
 else if (render_part == "holder_view") piece_holder_view();
 else if (render_part == "diffuser_view") piece_diffuser_view();
 else if (render_part == "strip_view") piece_strip_view();
+else if (render_part == "holder_placed") placed_holder();
+else if (render_part == "diffuser_placed") placed_diffuser();
+else if (render_part == "info") cube(1);
 else if (render_part == "context_view") context_view();
 else if (render_part == "holder_section") holder_profile();
 else if (render_part == "diffuser_section") diffuser_profile();
