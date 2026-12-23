@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "fflate": "./vendor/fflate.js" } }</script>
 </head>
 <body>
 <main>
@@ -23,6 +23,7 @@
     <label id="diffuser-toggle" hidden><input type="checkbox" id="show-diffuser" checked> Show diffuser</label>
     <p id="status" role="status">Loading the preview…</p>
     <dl id="sizes" hidden>
+      <div hidden><dt>Parts to print</dt><dd id="size-parts"></dd></div>
       <div><dt>Length</dt><dd id="size-length"></dd></div>
       <div><dt>Holder width</dt><dd id="size-width"></dd></div>
       <div><dt>Holder height</dt><dd id="size-height"></dd></div>
@@ -30,6 +31,12 @@
     </dl>
   </section>
   <form id="settings" autocomplete="off">
+    <div class="mode" role="group" aria-label="What to make">
+      <button type="button" id="mode-run" aria-pressed="true">Whole run</button>
+      <button type="button" id="mode-single" aria-pressed="false">Single piece</button>
+    </div>
+    <p class="hint" id="mode-hint"></p>
+    <div id="run"></div>
     <div id="fields"></div>
     <footer>
       <button type="button" class="quiet" id="reset">Reset to defaults</button>
@@ -40,6 +47,7 @@
 </main>
 <div class="actions">
   <p id="message" role="alert"></p>
+  <button type="button" id="download-run" hidden disabled>Download all parts</button>
   <button type="button" id="download-holder" disabled>Download holder</button>
   <button type="button" id="download-diffuser" disabled>Download diffuser</button>
 </div>

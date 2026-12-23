@@ -38,6 +38,19 @@ width, pick the parts you want, and export them for printing.
 
   Corners are always 90°.
 
+## Whole run or single piece
+
+The page starts with a whole run: enter the length of each stretch, pick the
+corners between them and choose end caps. It divides every stretch into equal
+pieces that fit the printer, gives them matching tabs and slots, and lists how many
+of each to print. One zip file holds all parts and the order to assemble them in.
+
+Lengths go from left to right along the wall, up to the corner. Stretches on
+either side of a corner include that corner.
+
+"Single piece" makes one part at a time, with the same strip, shape and diffuser
+settings. MakerWorld only has single pieces for now.
+
 ## Corners and end caps
 
 | Piece | Where the run goes | Printing |

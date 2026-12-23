@@ -5,6 +5,7 @@ const INFO_KEYS = [
   "length", "bodyWidth", "bodyHeight", "diffuserWidth", "faceThickness",
   "stripWidth", "stripHeight", "fits", "printAngle",
   "bedWidth", "bedDepth", "maxLength",
+  "reach", "miter", "shortestRunPiece",
 ];
 
 export async function generate(createOpenSCAD, source, values, renderPart) {

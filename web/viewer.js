@@ -74,25 +74,26 @@ export function createViewer(container) {
     content.clear();
   }
 
-  function addPart(stl, kind, offsetX = 0) {
+  function addPart(stl, kind, [offsetX, offsetY] = [0, 0], matrix = null) {
     const geometry = new STLLoader().parse(stl);
     const mesh = new THREE.Mesh(geometry, MATERIALS[kind]);
     mesh.add(new THREE.LineSegments(
       new THREE.EdgesGeometry(geometry, 20),
       new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: kind === "holder" ? 0.9 : 0.35 }),
     ));
-    mesh.position.x = offsetX;
+    mesh.position.set(offsetX, offsetY, 0);
+    if (matrix) mesh.applyMatrix4(new THREE.Matrix4().set(...matrix));
     mesh.name = kind;
     mesh.visible = kind !== "diffuser" || diffuserVisible;
     content.add(mesh);
   }
 
-  function addBed(width, depth, offsetX) {
+  function addBed(width, depth, [offsetX, offsetY]) {
     const bed = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
       new THREE.MeshBasicMaterial({ color: 0xffe48a }),
     );
-    bed.position.set(offsetX, 0, -0.5);
+    bed.position.set(offsetX, offsetY, -0.5);
     const outline = new THREE.LineSegments(
       new THREE.EdgesGeometry(bed.geometry), new THREE.LineBasicMaterial({ color: INK }),
     );
@@ -104,24 +105,28 @@ export function createViewer(container) {
     // Hides or shows the diffuser in what is on screen and in later previews.
     setDiffuserVisible(visible) {
       diffuserVisible = visible;
-      const diffuser = content.getObjectByName("diffuser");
-      if (diffuser) diffuser.visible = visible;
+      for (const mesh of content.children) if (mesh.name === "diffuser") mesh.visible = visible;
       render();
     },
-    // parts: [{ kind, stl }]. Keeps the camera while framingKey stays the same.
-    show(parts, { plate, info, framingKey }) {
+    // parts: [{ kind, stl, matrix }]. The optional matrix places a part in a run,
+    // row by row. fromLeft looks from the left instead of the right. Keeps the camera while framingKey stays the same.
+    show(parts, { plate, info, framingKey, fromLeft = false }) {
       clear();
-      let direction = new THREE.Vector3(0.62, -0.62, 0.48);
+      let direction = new THREE.Vector3(fromLeft ? -0.62 : 0.62, -0.62, 0.48);
       if (plate) {
         direction = new THREE.Vector3(0, -0.75, 1);
-        const pitch = info.bedWidth * 1.12;
+        const columns = parts.length < 3 ? parts.length : Math.ceil(Math.sqrt(parts.length));
+        const rows = Math.ceil(parts.length / columns);
         parts.forEach(({ kind, stl }, index) => {
-          const x = (index - (parts.length - 1) / 2) * pitch;
-          addBed(info.bedWidth, info.bedDepth, x);
-          addPart(stl, kind, x);
+          const offset = [
+            ((index % columns) - (columns - 1) / 2) * info.bedWidth * 1.12,
+            ((rows - 1) / 2 - Math.floor(index / columns)) * info.bedDepth * 1.12,
+          ];
+          addBed(info.bedWidth, info.bedDepth, offset);
+          addPart(stl, kind, offset);
         });
       } else {
-        for (const { kind, stl } of parts) addPart(stl, kind);
+        for (const { kind, stl, matrix } of parts) addPart(stl, kind, [0, 0], matrix);
       }
       direction.normalize();
       const box = new THREE.Box3().setFromObject(content);
