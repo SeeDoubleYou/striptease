@@ -87,6 +87,7 @@ legend { float: left; width: 100%; margin-bottom: 10px; padding: 0; font-size: 2
 .field { clear: both; padding: 8px 0; }
 .field label, .label { display: block; margin: 0; font-weight: 550; }
 .pictures { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 6px; }
+#piece { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .field .pictures label {
   position: relative;
   overflow: hidden;

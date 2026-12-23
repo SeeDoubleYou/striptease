@@ -1,31 +1,44 @@
 // Builds the settings form from the parsed customizer parameters.
 
 // Choices shown as pictures. The build draws previews/<name>-<value>.svg.
-export const PREVIEWED = ["profile", "diffuser_shape"];
+export const PREVIEWED = ["piece", "profile", "diffuser_shape"];
+
+export const isTurn = ({ piece }) => piece.startsWith("horizontal") || piece.startsWith("vertical");
+export const isCaps = ({ piece }) => piece === "caps";
+
+const hasDiffuser = (v) => (isCaps(v) ? v.cap_cover === "diffuser" : v.parts !== "holder");
+const hasHolder = (v) => isCaps(v) || v.parts !== "diffuser";
+const isStraight = ({ piece }) => piece === "straight";
 
 // Fields that only matter for certain values of other fields.
 const VISIBLE = {
-  left_end: (v) => v.parts !== "diffuser",
-  right_end: (v) => v.parts !== "diffuser",
-  connector_clearance: (v) => v.parts !== "diffuser" && [v.left_end, v.right_end].includes("slot"),
+  parts: (v) => !isCaps(v),
+  corner_length: isTurn,
+  length_mode: isStraight,
+  cap_ends: isCaps,
+  cap_cover: isCaps,
+  cable_opening: isCaps,
+  left_end: hasHolder,
+  right_end: hasHolder,
+  connector_clearance: (v) => hasHolder(v) && [v.left_end, v.right_end].includes(isCaps(v) ? "tab" : "slot"),
   tilt: (v) => v.profile === "block",
   corner_tilt: (v) => v.profile === "corner",
   light_gap: (v) => v.profile === "block",
   slim_light_gap: (v) => v.profile !== "block",
   custom_strip_width: (v) => v.strip === "custom",
   custom_strip_height: (v) => v.strip === "custom",
-  custom_length: (v) => v.length_mode === "custom",
+  custom_length: (v) => isStraight(v) && v.length_mode === "custom",
   custom_bed_width: (v) => v.printer === "custom",
   custom_bed_depth: (v) => v.printer === "custom",
-  screw_holes: (v) => v.parts !== "diffuser",
-  screw_diameter: (v) => v.parts !== "diffuser" && v.screw_holes,
-  screw_head_diameter: (v) => v.parts !== "diffuser" && v.screw_holes,
-  diffuser_material: (v) => v.parts !== "holder" && v.diffusion !== "custom",
-  roundness: (v) => v.parts !== "holder" && v.diffuser_shape === "round",
-  round_piece_length: (v) => v.parts !== "holder" && v.diffuser_shape === "round",
-  diffuser_shape: (v) => v.parts !== "holder",
-  diffusion: (v) => v.parts !== "holder",
-  custom_diffuser_thickness: (v) => v.parts !== "holder" && v.diffusion === "custom",
+  screw_holes: hasHolder,
+  screw_diameter: (v) => hasHolder(v) && v.screw_holes,
+  screw_head_diameter: (v) => hasHolder(v) && v.screw_holes,
+  diffuser_material: (v) => hasDiffuser(v) && v.diffusion !== "custom",
+  roundness: (v) => hasDiffuser(v) && v.diffuser_shape === "round",
+  round_piece_length: (v) => isStraight(v) && hasDiffuser(v) && v.diffuser_shape === "round",
+  diffuser_shape: hasDiffuser,
+  diffusion: hasDiffuser,
+  custom_diffuser_thickness: (v) => hasDiffuser(v) && v.diffusion === "custom",
 };
 
 const unit = (name) => (name.endsWith("tilt") ? "°" : name === "roundness" ? "%" : "mm");

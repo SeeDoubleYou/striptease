@@ -9,6 +9,8 @@ const MATERIALS = {
   diffuser: new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.6, emissive: 0xfff4d6, emissiveIntensity: 0.55,
   }),
+  // The end of the holder that a cap goes on.
+  context: new THREE.MeshStandardMaterial({ color: 0xb8a878, roughness: 0.9 }),
   strip: new THREE.MeshBasicMaterial({ color: 0xffffff }),
 };
 

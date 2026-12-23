@@ -1,68 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createOpenSCAD } from "openscad-wasm";
-import { parseParameters } from "../web/customizer.js";
-import { generate } from "../web/generate.js";
-
-const source = await readFile(new URL("../model/striptease.scad", import.meta.url), "utf8");
-const parameters = parseParameters(source);
-const options = (name) => parameters.find((p) => p.name === name).options.map((o) => o.value);
-const render = (values, part, code = source) => generate(createOpenSCAD, code, values, part);
-
-const ANGLES = [
-  ...[0, 20, 45].map((tilt) => ({ profile: "block", tilt })),
-  { profile: "flat", tilt: 30 }, // the flat profile ignores the tilt
-  ...[30, 45, 60].map((corner_tilt) => ({ profile: "corner", corner_tilt })),
-];
-
-function readStl(bytes) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const triangles = [];
-  for (let i = 0; i < view.getUint32(80, true); i++) {
-    const at = (corner, axis) => view.getFloat32(84 + i * 50 + 12 + corner * 12 + axis * 4, true);
-    triangles.push([0, 1, 2].map((corner) => [0, 1, 2].map((axis) => at(corner, axis))));
-  }
-  return triangles;
-}
-
-function bounds(triangles) {
-  const points = triangles.flat();
-  return [0, 1, 2].map((axis) => {
-    const values = points.map((point) => point[axis]);
-    return [Math.min(...values), Math.max(...values)];
-  });
-}
-
-// Every edge must be shared by triangles running in opposite directions.
-function assertWatertight(triangles) {
-  const edges = new Map();
-  const key = (point) => point.join();
-  for (const t of triangles) {
-    for (let i = 0; i < 3; i++) {
-      const [a, b] = [key(t[i]), key(t[(i + 1) % 3])];
-      edges.set(`${a}|${b}`, (edges.get(`${a}|${b}`) ?? 0) + 1);
-    }
-  }
-  for (const [edge, count] of edges) {
-    const [a, b] = edge.split("|");
-    assert.equal(edges.get(`${b}|${a}`), count, `open edge ${edge}`);
-  }
-}
-
-async function checkPart(values, part) {
-  const { stl, info } = await render(values, part);
-  const triangles = readStl(stl);
-  assert.ok(triangles.length > 0);
-  assertWatertight(triangles);
-  const [x, y, z] = bounds(triangles);
-  assert.ok(Math.abs(z[0]) < 1e-3, `rests on the bed, starts at ${z[0]}`);
-  if (info.fits) {
-    assert.ok(Math.max(-x[0], x[1]) <= info.bedWidth / 2 + 1e-3, "fits the bed width");
-    assert.ok(Math.max(-y[0], y[1]) <= info.bedDepth / 2 + 1e-3, "fits the bed depth");
-  }
-  return info;
-}
+import { ANGLES, bounds, checkPart, common, options, parameters, readStl, render, source, volume } from "./helpers.mjs";
 
 test("the form covers every setting in the model", () => {
   assert.ok(parameters.length >= 20);
@@ -176,6 +114,14 @@ test("a long rounded diffuser is split into equal pieces", async () => {
   assert.ok(Math.abs(await height(400) - 400 / 3) < 0.01);
 });
 
+test("a tab stays clear of the diffuser in the next piece", async () => {
+  for (const angle of ANGLES) for (const custom_strip_width of [4, 10, 30]) {
+    const values = { ...angle, custom_strip_width, right_end: "tab" };
+    const cut = await common(values, "holder();", "translate([0, 0, part_length]) diffuser();");
+    assert.ok(cut < 0.01, `cuts ${cut} mm3: ${JSON.stringify(values)}`);
+  }
+});
+
 test("connected pieces lock together without overlapping", async () => {
   for (const angle of ANGLES) for (const custom_strip_width of [4, 10, 30]) for (const connector_clearance of [0.05, 0.5]) {
     const overlap = async (gap) => {
@@ -194,9 +140,3 @@ test("connected pieces lock together without overlapping", async () => {
     assert.ok(await overlap(3.5) > 0.05, `slides out: ${label}`);
   }
 });
-
-function volume(triangles) {
-  return triangles.reduce((sum, [a, b, c]) => sum + (
-    a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
-  ) / 6, 0);
-}

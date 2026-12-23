@@ -30,16 +30,23 @@ for (const [from, to] of [
 await buildPreviews();
 console.log("Built dist/");
 
-// Side views for the shape selectors, drawn by the model with its default
-// settings. All options of one selector share the same scale.
+// Pictures for the shape selectors, drawn by the model with its default settings.
+// All options of one selector share the same scale.
 async function buildPreviews() {
   const source = await readFile(`${root}/model/striptease.scad`, "utf8");
-  const colors = { holder: "#1b1a17", strip: "#d9480f", diffuser: "#ffffff" };
+  const colors = { wall: "#c79a1e", holder: "#1b1a17", strip: "#d9480f", diffuser: "#ffffff" };
+  // Tilted, so that a horizontal corner shows which way it shines.
+  const pieceValues = (piece) => (piece.startsWith("horizontal") ? { piece, tilt: 40, corner_length: 25 } : { piece, corner_length: 25 });
+  const layersOf = (name, value) => Object.entries(colors).filter(([layer]) => (
+    // Seen from above, the diffuser and the holder hide the strip.
+    value.startsWith("horizontal") ? layer === "holder" || layer === "diffuser" : layer !== "wall" || name === "piece"
+  ));
   await mkdir(`${dist}/previews`);
   for (const { name, options } of parseParameters(source).filter((p) => PREVIEWED.includes(p.name))) {
     const views = await Promise.all(options.map(async ({ value }) => {
-      const layers = await Promise.all(Object.entries(colors).map(async ([part, color]) => (
-        { color, ...await generateSection(createOpenSCAD, source, { [name]: value }, `${part}_section`) }
+      const layers = await Promise.all(layersOf(name, value).map(async ([part, color]) => (
+        { color, ...await generateSection(createOpenSCAD, source,
+          ...(name === "piece" ? [pieceValues(value), `${part}_icon`] : [{ [name]: value }, `${part}_section`])) }
       )));
       const left = Math.min(...layers.map(({ viewBox: [x] }) => x));
       const top = Math.min(...layers.map(({ viewBox: [, y] }) => y));
