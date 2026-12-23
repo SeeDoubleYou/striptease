@@ -1,0 +1,31 @@
+// Runs the OpenSCAD model. Used by the web worker and by the tests.
+import { toDefines } from "./customizer.js";
+
+const INFO_KEYS = [
+  "length", "bodyWidth", "bodyHeight", "diffuserWidth", "faceThickness",
+  "stripWidth", "stripHeight", "fits", "printAngle",
+  "bedWidth", "bedDepth", "maxLength",
+];
+
+export async function generate(createOpenSCAD, source, values, renderPart) {
+  const log = [];
+  const print = (text) => log.push(text);
+  // A finished run leaves state behind, so every render gets a new instance.
+  const openscad = (await createOpenSCAD({ print, printErr: print })).getInstance();
+  openscad.FS.writeFile("/model.scad", source);
+  const code = openscad.callMain([
+    "/model.scad", "-o", "/part.stl", "--export-format=binstl", "--backend=manifold",
+    ...toDefines({ ...values, render_part: renderPart }),
+  ]);
+  const problems = log.filter((line) => /^(WARNING|ERROR)/.test(line));
+  if (code !== 0 || problems.length) {
+    throw new Error(problems.join("\n") || log.join("\n") || `OpenSCAD stopped with code ${code}`);
+  }
+  return { stl: openscad.FS.readFile("/part.stl"), info: parseInfo(log) };
+}
+
+function parseInfo(log) {
+  const line = log.find((entry) => entry.startsWith('ECHO: "STRIPTEASE"'));
+  const [, ...numbers] = JSON.parse(`[${line.slice("ECHO: ".length)}]`);
+  return Object.fromEntries(INFO_KEYS.map((key, index) => [key, numbers[index]]));
+}
