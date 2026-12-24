@@ -98,6 +98,11 @@ a cap that presses on:
 
 ## Diffuser clips
 
+Each long side of the diffuser clips behind an edge. On a slim corner, or a block
+tilted by more than 15°, an edge on the upper side would hang over the print bed. There
+the diffuser clips behind a finger next to the strip instead, so that the holder
+prints flat without supports. Such a diffuser fits only one way around.
+
 Hook one long side of the diffuser in first, then press the other side down. If it
 comes off too easily, increase `snap_grip`. If it is too tight, increase
 `snap_clearance`. A holder and its diffuser need the same values.

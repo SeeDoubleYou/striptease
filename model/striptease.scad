@@ -89,7 +89,7 @@ round_piece_length = 175; // [50:5:300]
 /* [Fit and strength] */
 // Holder wall thickness
 wall = 1.6; // [1.2:0.1:4]
-// How far the diffuser clips reach behind the edges of the holder. Increase it if the diffuser comes off too easily. Hook one long side in first, then press the other side down.
+// How far the diffuser clips reach behind the edges of the holder. Increase it if the diffuser comes off too easily. Hook one long side in first, then press the other side down. On a slim corner or a tilted block, the diffuser fits only one way around.
 snap_grip = 0.5; // [0.3:0.1:0.8]
 // Gap on each side of the snap fit. Increase it if the diffuser is too tight.
 snap_clearance = 0.15; // [0.05:0.05:0.5]
@@ -174,6 +174,16 @@ snap_overlap = min(snap_grip, is_corner ? 1 : wall - 0.7);
 // The widest part is several layers high, or a printer rounds it away.
 snap_lead = 0.9;
 snap_crest = 0.4;
+
+// On the bed, one side of a tilted opening hangs over the other. An edge to clip
+// behind would hang there without anything below it. On that side the diffuser leg
+// clips behind a finger instead, which rises from below between leg and strip.
+has_finger = is_corner || block_tilt > 15;
+finger_stem = 0.9; // thickness behind the groove
+// The leg can bend away from the finger until it touches the wall.
+finger_leg = snap_overlap + 0.1; // from the wall to the leg
+finger_face = finger_leg + leg + snap_clearance; // from the wall to the finger
+finger_room = finger_face + snap_overlap + 0.1 + finger_stem;
 screw_seat = 0.8; // material under the narrow end of the countersink
 screw_cone = (screw_head_diameter - screw_diameter) / 2;
 screw_room = screw_head_diameter + 0.4;
@@ -183,7 +193,8 @@ floor_thickness = max(is_flat ? 1.6 : 2, screw_holes ? screw_seat + screw_cone :
 
 // Screw heads have to pass through the channel, also with a narrow strip.
 pocket_width = max(strip_width + 2 * strip_clearance, screw_holes && !is_corner ? screw_room : 0);
-slot_width = pocket_width + 2 * (leg + snap_clearance);
+pocket_left = wall + leg + snap_clearance;
+slot_width = pocket_width + leg + snap_clearance + (has_finger ? finger_room : leg + snap_clearance);
 outer_width = slot_width + 2 * wall;
 // In a block the strip sits in a pocket and the diffuser legs stop on the ledge
 // above it. In the flat profile the short legs reach down beside the strip.
@@ -201,9 +212,10 @@ block_height = rim * cos(block_tilt) + outer_width * sin(block_tilt);
 // tilted channel is only partly open from that side, so for steep tilts the
 // screw leans toward the light until its head and the screwdriver fit through.
 // `a` is the angle between the screw and the direction of the light.
-function reach_left(a) = (outer_width - pocket_width) / 2 * cos(a) - floor_thickness * sin(a);
+function reach_left(a) = pocket_left * cos(a) - floor_thickness * sin(a);
 function reach_right(a) = min(reach_left(a) + pocket_width * cos(a),
-    (wall + slot_width) * cos(a) - rim * sin(a));
+    (wall + slot_width) * cos(a) - rim * sin(a),
+    has_finger ? (pocket_left + pocket_width) * cos(a) - (ledge + hook) * sin(a) : 1e6);
 screw_angle = max([for (a = [0:0.5:block_tilt])
     if (a == 0 || reach_right(a) - reach_left(a) >= screw_room) a]);
 screw_lean = block_tilt - screw_angle;
@@ -221,18 +233,27 @@ corner_chamfer = 1; // clears paint and sealant in the corner of the room
 platform_v = leg_wall * (sin(slope) + cos(slope)) + pocket_width * sin(slope) * cos(slope);
 strip_left_u = (leg_wall - platform_v * cos(slope)) / sin(slope);
 hook_room = hook_wall + leg + snap_clearance;
+// The faces beside the left leg rise at 45 degrees from the bed at any slope. Along
+// the light, they move this much to the left per millimeter.
+lean = tan(45 - slope);
 // Leave room for the light, for the hooks beside the strip on both sides, and
 // for a screwdriver between the hooks.
 opening_v = max(
     platform_v + strip_height + slim_light_gap,
-    hook + (hook_room - strip_left_u) * tan(slope),
+    // The finger is widest at the strip.
+    (hook_wall + finger_room + hook / tan(slope) - platform_v * lean - strip_left_u) / (1 / tan(slope) - lean),
     hook + (hook_room + strip_left_u + pocket_width) / tan(slope),
-    screw_holes ? hook + ((screw_head_diameter + 0.4 + hook * sin(slope)) / cos(slope)
-        + 2 * hook_wall) * sin(slope) * cos(slope) : 0);
+    screw_holes ? sin(slope) * (screw_room + hook * sin(slope) + hook_wall * cos(slope) - leg_wall
+        + (hook / tan(slope) + hook_wall + finger_room) * (cos(slope) + sin(slope))) : 0);
 opening_left = -opening_v / tan(slope);
 opening_width = opening_v / (sin(slope) * cos(slope));
 hook_left = -(opening_v - hook) / tan(slope) + hook_wall;
 hook_right = (opening_v - hook) * tan(slope) - hook_wall;
+// Open part of the long leg, seen along the screws: from the foot of the finger to
+// the rim on the other side.
+screw_left = (hook_left + finger_room) * (cos(slope) + sin(slope))
+    + opening_v * (cos(slope) - sin(slope)) - leg_wall;
+screw_right = hook_right * cos(slope) - opening_v * sin(slope);
 long_leg = opening_v / sin(slope);
 short_leg = opening_v / cos(slope);
 
@@ -363,14 +384,15 @@ module block_profile() {
             translate([block_left, 0]) square([block_width, 0.01]);
         }
         rotate(block_tilt) {
-            translate([(outer_width - pocket_width) / 2, floor_thickness])
+            translate([pocket_left, floor_thickness])
                 square([pocket_width, rim]);
             translate([wall, ledge]) square([slot_width, rim]);
-            // Turned past halfway, a sloped edge would face straight down here.
             translate([wall, rim - leg_length]) groove();
-            translate([wall + slot_width, rim - leg_length]) mirror([1, 0]) groove(block_tilt > 22.5);
+            if (!has_finger) translate([wall + slot_width, rim - leg_length]) mirror([1, 0]) groove();
         }
     }
+    if (has_finger) rotate(block_tilt)
+        translate([wall + slot_width, rim - leg_length]) mirror([1, 0]) finger(leg_length - light_gap + hook, 0.4, 0);
 }
 
 module block_diffuser_profile() {
@@ -379,16 +401,14 @@ module block_diffuser_profile() {
 }
 
 module block_diffuser_face() {
-    leg_inside = (outer_width - slot_width) / 2 + snap_clearance + leg;
-    diffuser_face(0, outer_width, leg_inside, outer_width - leg_inside, rim);
+    diffuser_face(0, outer_width, pocket_left,
+        wall + slot_width - (has_finger ? finger_leg + leg : leg + snap_clearance), rim);
 }
 
 module block_diffuser_legs() {
-    for (side = [0, 1]) translate([outer_width / 2, 0]) mirror([side, 0]) {
-        translate([-slot_width / 2 + snap_clearance, rim - leg_length])
-            square([leg, leg_length + face / 2]);
-        translate([-slot_width / 2 + snap_clearance, rim - leg_length]) ridge();
-    }
+    translate([wall, rim - leg_length]) diffuser_leg(leg_length);
+    translate([wall + slot_width, rim - leg_length]) mirror([1, 0])
+        if (has_finger) finger_diffuser_leg(leg_length, 0); else diffuser_leg(leg_length);
 }
 
 // The visible part of the diffuser, from `left` and standing on y = `base`. The
@@ -426,14 +446,43 @@ module ridge() {
     polygon([[0, 0], [-depth, snap_lead], [-depth, top], [0, top + depth], [0.3, top + depth], [0.3, 0]]);
 }
 
-// Room for the ridge in a wall with its face on x = 0. A square edge grips best,
-// but needs a holder that lies at an angle to print without supports.
-module groove(is_square = false) {
-    slack = 0.15;
+// Height of the edge that the ridge clips behind.
+snap_top = snap_lead + snap_crest + snap_overlap + 0.15;
+
+// Room for the ridge in a wall with its face on x = 0.
+module groove() {
     depth = snap_overlap + 0.1;
-    top = snap_lead + snap_crest + snap_overlap + slack;
-    polygon([[0.01, 0], [0, 0], [-depth, snap_lead - slack], [-depth, is_square ? top : top - depth],
-        [0, top], [0.01, top]]);
+    polygon([[0.01, 0], [0, 0], [-depth, snap_lead - 0.15], [-depth, snap_top - depth],
+        [0, snap_top], [0.01, snap_top]]);
+}
+
+// The modules below place the end of a leg on y = 0 and the wall beside it on x = 0.
+module diffuser_leg(length) {
+    translate([snap_clearance, 0]) {
+        square([leg, length + face / 2]);
+        ridge();
+    }
+}
+
+// Clips behind a finger on its inside. The wide root keeps the diffuser in place,
+// below that there is room to bend.
+module finger_diffuser_leg(length, lean) {
+    root = length - 0.6;
+    translate([finger_leg, 0]) square([leg, length + face / 2]);
+    translate([finger_leg + leg, 0]) mirror([1, 0]) ridge();
+    polygon([[snap_clearance - lean * root, root], [finger_leg + 0.1, root],
+        [finger_leg + 0.1, length + face / 2], [snap_clearance - lean * length, length + face / 2],
+        [snap_clearance - lean * length, length]]);
+}
+
+// `length` is the distance to the rim, and `base` how far the finger goes down.
+module finger(length, base, lean) {
+    top = length - 0.2;
+    difference() {
+        polygon([[finger_face, -base], [finger_room + lean * (length + base), -base],
+            [finger_room + lean * (length - top), top], [finger_face + 0.3, top], [finger_face, top - 0.3]]);
+        translate([finger_face, 0]) mirror([1, 0]) groove();
+    }
 }
 
 // Corner profiles in their mounted position: one leg on y = 0, one on x = 0.
@@ -458,9 +507,15 @@ module corner_profile() {
         rotate(slope) {
             translate([hook_left, opening_v - hook - 0.01])
                 square([hook_right - hook_left, hook + 1]);
-            translate([hook_left, opening_v - hook + 0.3]) groove(true);
-            translate([hook_right, opening_v - hook + 0.3]) mirror([1, 0]) groove(true);
+            translate([hook_left, opening_v - hook]) polygon([[0, 0], [0.01, 0], [0.01, hook + 1],
+                [-lean * (hook + 1), hook + 1]]);
+            translate([hook_right, opening_v - hook + 0.3]) mirror([1, 0]) groove();
         }
+    }
+    // Down to the inside of the long leg.
+    intersection() {
+        translate([-long_leg, leg_wall / 2]) square([long_leg - leg_wall / 2, 2 * short_leg]);
+        rotate(slope) translate([hook_left, opening_v - hook + 0.3]) finger(hook - 0.3, opening_v, lean);
     }
 }
 
@@ -470,17 +525,13 @@ module corner_diffuser_profile() {
 }
 
 module corner_diffuser_face() {
-    diffuser_face(opening_left, opening_width, hook_left + snap_clearance + leg,
+    diffuser_face(opening_left, opening_width, hook_left + finger_leg + leg,
         hook_right - snap_clearance - leg, opening_v);
 }
 
 module corner_diffuser_legs() {
-    for (side = [0, 1])
-        translate([side == 0 ? hook_left : hook_right, 0]) mirror([side, 0]) {
-            translate([snap_clearance, opening_v - hook + 0.3])
-                square([leg, hook - 0.3 + face / 2]);
-            translate([snap_clearance, opening_v - hook + 0.3]) ridge();
-        }
+    translate([hook_left, opening_v - hook + 0.3]) finger_diffuser_leg(hook - 0.3, lean);
+    translate([hook_right, opening_v - hook + 0.3]) mirror([1, 0]) diffuser_leg(hook - 0.3);
 }
 
 // The chosen profile, in its mounted position.
@@ -600,9 +651,8 @@ module slots() {
 
 // A screw at height z, in the middle of the opening it is reached through.
 module screw_at(z) {
-    // Through the long leg, centered between the hooks.
-    if (is_corner) screw_bore((hook_left * cos(slope) - (opening_v - hook) * sin(slope)
-        + hook_right * cos(slope) - opening_v * sin(slope)) / 2, z, 2 * long_leg);
+    // Through the long leg, beside the finger.
+    if (is_corner) screw_bore((screw_left + screw_right) / 2, z, 2 * long_leg);
     else screw_bore((reach_left(screw_angle) + reach_right(screw_angle)) / 2 / cos(screw_lean),
         z, 2 * (block_height + block_width), screw_lean);
 }
@@ -803,10 +853,10 @@ module cap_plug_profile() {
     gap = 0.2;
     difference() {
         diffuser_angle() if (is_corner)
-            translate([hook_left + snap_clearance + leg + gap, platform_v + strip_height + gap])
-                square([hook_right - hook_left - 2 * (snap_clearance + leg + gap),
+            translate([hook_left + finger_room + gap, platform_v + strip_height + gap])
+                square([hook_right - hook_left - finger_room - snap_clearance - leg - 2 * gap,
                     opening_v - platform_v - strip_height - 2 * gap]);
-        else translate([(outer_width - pocket_width) / 2 + gap, floor_thickness + strip_height + gap])
+        else translate([pocket_left + gap, floor_thickness + strip_height + gap])
             square([pocket_width - 2 * gap, rim - floor_thickness - strip_height - 2 * gap]);
         offset(delta = gap) unmirrored_profile();
     }
@@ -816,7 +866,7 @@ module cap_plug_profile() {
 module cable_profile() {
     base = is_corner ? platform_v : floor_thickness;
     height = min(max(strip_height, 4), (is_corner ? opening_v : rim) - base - 1);
-    diffuser_angle() translate([is_corner ? strip_left_u : (outer_width - pocket_width) / 2, base])
+    diffuser_angle() translate([is_corner ? strip_left_u : pocket_left, base])
         square([pocket_width, max(strip_height, height)]);
 }
 
@@ -1068,7 +1118,7 @@ module strip_dummy() {
 module unmirrored_strip() {
     if (is_corner) rotate(slope)
         translate([strip_left_u + (pocket_width - strip_width) / 2, platform_v]) square([strip_width, strip_height]);
-    else rotate(block_tilt) translate([(outer_width - strip_width) / 2, floor_thickness])
+    else rotate(block_tilt) translate([pocket_left + (pocket_width - strip_width) / 2, floor_thickness])
         square([strip_width, strip_height]);
 }
 

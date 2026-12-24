@@ -65,7 +65,41 @@ test("the diffuser snaps in without cutting into the holder or the strip", async
     // Pulled out, the ridges must catch on the walls, by more than a printer rounds away.
     const degrees = angle.profile === "flat" ? 0 : angle.tilt ?? angle.corner_tilt;
     const lifted = `rotate(${degrees}) translate([0, 0.7]) rotate(${-degrees}) diffuser_profile();`;
+    // Also when it sits as far to one side as it can.
+    if (snap_clearance === 0.15) for (const side of [-0.15, 0.15]) {
+      const moved = `rotate(${degrees}) translate([${side}, 0]) rotate(${-degrees}) ${lifted}`;
+      assert.ok(await area(`intersection() { holder_profile(); ${moved} }`) > 0.1, `comes off sideways: ${JSON.stringify(angle)}`);
+    }
     assert.ok(await area(`intersection() { holder_profile(); ${lifted} }`) > 0.2);
+  }
+});
+
+test("straight pieces print flat without supports", async () => {
+  const angles = [
+    ...[0, 5, 10, 15, 16, 20, 30, 45].map((tilt) => ({ profile: "block", tilt })), { profile: "flat" },
+    ...[30, 35, 40, 45, 50, 60].map((corner_tilt) => ({ profile: "corner", corner_tilt })),
+  ];
+  for (const angle of angles) for (const snap_grip of [0.3, 0.5, 0.8]) for (const screw_holes of [false, true]) {
+    const lying = angle.profile === "corner" ? "rotate(-90) corner_profile();" : "block_profile();";
+    const faceDown = angle.profile === "corner" ? "rotate(180) translate([0, -opening_v - face]) corner_diffuser_profile();"
+      : "rotate(180) translate([0, -rim - face]) block_diffuser_profile();";
+    for (const shape of [lying, faceDown]) {
+      // What is left has nothing below it within 45 degrees, for layers of 0.2 mm.
+      const probe = `${source}
+        module on_the_bed() { ${shape} }
+        linear_extrude(1) {
+          translate([-300, -300]) square(1);
+          difference() {
+            on_the_bed();
+            for (dx = [-0.21, -0.1, 0, 0.1, 0.21]) translate([dx, 0.2]) on_the_bed();
+            translate([-250, -0.01]) square([500, 0.22]);
+          }
+        }`;
+      const values = { ...angle, snap_grip, screw_holes };
+      const hanging = volume(readStl((await render(values, "none", probe)).stl)) - 1;
+      // A slightly tilted block keeps a shallow sloped edge that prints well.
+      assert.ok(hanging < (angle.tilt > 0 && angle.tilt <= 15 ? 0.08 : 0.01), `${hanging} mm2 hangs free in ${shape} ${JSON.stringify(values)}`);
+    }
   }
 });
 
