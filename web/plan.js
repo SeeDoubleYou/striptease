@@ -117,20 +117,27 @@ export function fileName(entry, index) {
   return `${String(index + 1).padStart(2, "0")}-print-${entry.count}x-${name}${ends}.stl`;
 }
 
-// Text file that goes along with the parts.
-export function instructions(run, items, parts) {
+// How to put the pieces of a run together, as lines of text.
+export function assembly(run, items) {
   const corner = (piece) => piece.replace("_", " ");
   const pieces = items.map(({ piece, length, left, right }, i) => (
     `${i + 1}. ${piece === "straight" ? `straight ${length} mm` : `${corner(piece)} corner`} (${left} left, ${right} right)`
   ));
   return [
-    "LED strip holder, made with Striptease", "",
-    "PRINT", ...parts.map((entry, i) => `${entry.count} x ${fileName(entry, i)}`), "",
     "ASSEMBLE", "From left to right, seen from the front:",
     ...(run.caps ? ["- left end cap"] : []), ...pieces, ...(run.caps ? ["- right end cap"] : []), "",
     "Press each slot down over the tab of the piece before it.",
     "Some outer corners come as two halves. Glue those together.",
-    "Print one piece first to check the fit with your printer and strip.", "",
+    "Print one piece first to check the fit with your printer and strip.",
+  ];
+}
+
+// Text file that goes along with the parts.
+export function instructions(run, items, parts) {
+  return [
+    "LED strip holder, made with Striptease", "",
+    "PRINT", ...parts.map((entry, i) => `${entry.count} x ${fileName(entry, i)}`), "",
+    ...assembly(run, items), "",
   ].join("\n");
 }
 

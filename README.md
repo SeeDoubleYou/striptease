@@ -51,6 +51,25 @@ either side of a corner include that corner.
 "Single piece" makes one part at a time, with the same strip, shape and diffuser
 settings. MakerWorld only has single pieces for now.
 
+## Bambu Studio project
+
+For Bambu Lab printers with a preset in the model, the page also makes a project
+(`.3mf`) that opens in Bambu Studio, ready to slice:
+
+- All copies are packed together on plates, with holders and diffusers
+  on separate plates so that no plate needs a filament change.
+- It starts from Bambu Lab's own 0.20 mm preset for the printer, with PLA Basic for
+  the holder and PLA Basic or PLA Translucent for the diffuser. The plate type is
+  textured PEI. Holders get an extra wall and more infill, diffusers are solid.
+- Parts longer than 150 mm get a brim against curling, and rounded diffusers, which
+  stand on their end, get a wider one.
+- Slots of a tilted block or a slim corner have material above them. Only those get
+  support, which the model draws (`render_part = "holder_support"`).
+
+The files in `web/bambu/` hold those presets. `scripts/bambu-presets.mjs` makes them
+again from an installed Bambu Studio. They come from
+[Bambu Studio](https://github.com/bambulab/BambuStudio) 2.9.2, which is AGPL-3.0.
+
 ## Corners and end caps
 
 | Piece | Where the run goes | Printing |

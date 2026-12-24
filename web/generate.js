@@ -35,6 +35,10 @@ async function run(createOpenSCAD, source, values, output) {
     ...toDefines(values),
   ]);
   const problems = log.filter((line) => /^(WARNING|ERROR)/.test(line));
+  // Not every piece needs support, and OpenSCAD reports an empty model as a failure.
+  const isEmpty = values.render_part === "holder_support" && !problems.length
+    && log.some((line) => line.includes("top level object is empty"));
+  if (isEmpty) return { file: new Uint8Array(), log };
   if (code !== 0 || problems.length) {
     throw new Error(problems.join("\n") || log.join("\n") || `OpenSCAD stopped with code ${code}`);
   }

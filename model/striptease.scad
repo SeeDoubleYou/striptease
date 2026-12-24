@@ -28,7 +28,7 @@ length_mode = "custom"; // [custom:Custom length, bed:Longest that fits straight
 // Length
 custom_length = 170; // [30:1:600]
 // Printer
-printer = "bambu_256"; // [bambu_180:Bambu Lab A1 mini, bambu_256:Bambu Lab A1 / P1 / X1, bambu_h2d:Bambu Lab H2D, prusa_mk4s:Prusa MK4S, prusa_core_one:Prusa CORE One+, custom:Custom bed size]
+printer = "bambu_256"; // [bambu_180:Bambu Lab A1 mini, bambu_256:Bambu Lab A1 / P1 / P2S / X1, bambu_h2d:Bambu Lab H2D, prusa_mk4s:Prusa MK4S, prusa_core_one:Prusa CORE One+, custom:Custom bed size]
 // Bed width
 custom_bed_width = 220; // [100:1:600]
 // Bed depth
@@ -100,6 +100,8 @@ connector_clearance = 0.15; // [0.05:0.05:0.5]
 // The "_placed" variants start at the origin and run along x, to build a whole
 // run from them. "info" only reports the sizes.
 // The "_section" and "_icon" variants are the 2D views for the shape selectors.
+// "holder_support" fills the slots that need support, laid out like "holder". It
+// is empty if there are none. The web page passes it to the slicer.
 // "" only shows a preview. MakerWorld uses the mw_ modules below.
 render_part = "";
 
@@ -123,6 +125,7 @@ strip_table = [
 printer_table = [
     // https://wiki.bambulab.com/en/knowledge-sharing/print-volume-limitations
     ["bambu_180", 180, 180],
+    // P2S: the printer preset in Bambu Studio 2.9.2, https://github.com/bambulab/BambuStudio
     ["bambu_256", 256, 256],
     // https://wiki.bambulab.com/en/h2/manual/max-printable-area (one nozzle)
     ["bambu_h2d", 325, 320],
@@ -307,6 +310,10 @@ turn_reach = is_corner || turn * [1, 0] == 0 ? miter_z : turn_side;
 bed_normal = is_corner ? [-1, 0] : [0, 1];
 turn_flat = turn * bed_normal == 0;
 turn_halves = turn * bed_normal < 0;
+// One arm stands up. If only one end has a tab, that arm lies down, because a
+// tab is stronger when its layers run along it.
+turn_up = !turn_flat && !turn_halves;
+right_lies = left_end != "tab" && right_end == "tab";
 // A diffuser is only one piece if its whole face can lie on the bed. Otherwise
 // each half snaps on by itself.
 diffuser_whole = turn_flat && !is_corner && block_tilt == 0 && !is_round;
@@ -542,6 +549,31 @@ module slot() {
         mirror([0, 1]) offset(delta = connector_clearance) tab_shape();
 }
 
+// Slot ceilings narrower than this print well without support.
+least_ceiling = 1.2;
+slot_height = tab_thickness + 0.2; // see slot()
+
+// The part of the slot that has material above it, seen from above. Under a
+// tilted channel that is nearly all of it, beside a straight one nearly nothing.
+module slot_ceiling() {
+    across = is_corner ? tab_from + tab_width / 2
+        : outer_width / 2 * cos(block_tilt) - floor_thickness * sin(block_tilt);
+    offset(delta = least_ceiling / 2) offset(delta = -least_ceiling / 2) intersection() {
+        offset(delta = connector_clearance) tab_shape();
+        translate([-across, 0]) projection(cut = true) translate([0, 0, -slot_height - 0.01])
+            multmatrix(is_corner ? [[0, 1, 0, 0], [0, 0, -1, 0], [-1, 0, 0, 0], [0, 0, 0, 1]]
+                : [[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
+                translate([0, 0, -2 * tab_length]) linear_extrude(2 * tab_length, convexity = 6)
+                    unmirrored_profile();
+    }
+}
+
+// Where a slot needs support, for a holder that ends at z = 0. It reaches a bit
+// into the ceiling, so that a slicer sees which overhang it belongs to.
+module slot_support() {
+    on_side(slot_height + 0.6) mirror([0, 1]) slot_ceiling();
+}
+
 module tabs() {
     if (left_end == "tab") at_end(false) tab();
     if (right_end == "tab") at_end(true) tab();
@@ -567,7 +599,11 @@ module holder() {
 }
 
 module unmirrored_holder() {
-    difference() {
+    if (render_part == "holder_support") {
+        if (left_end == "slot") at_end(false) slot_support();
+        if (right_end == "slot") at_end(true) slot_support();
+    }
+    else difference() {
         union() {
             linear_extrude(part_length, convexity = 6) unmirrored_profile();
             tabs();
@@ -603,8 +639,12 @@ module second_arm() {
         [-x, -y, 0, miter_z], [0, 0, 0, 1]]) children();
 }
 
-module turn_holder_arm(end) {
-    difference() {
+module turn_holder_arm(end, stands = false) {
+    if (render_part == "holder_support") {
+        // The slot of an arm that stands up is open at the top.
+        if (end == "slot" && !stands) mirror([0, 0, 1]) slot_support();
+    }
+    else difference() {
         union() {
             mitered() linear_extrude(2 * turn_side + miter_z, convexity = 6) unmirrored_profile();
             if (end == "tab") mirror([0, 0, 1]) tab();
@@ -615,8 +655,8 @@ module turn_holder_arm(end) {
 }
 
 module turn_holder() {
-    turn_holder_arm(left_end);
-    second_arm() turn_holder_arm(right_end);
+    turn_holder_arm(left_end, turn_up && right_lies);
+    second_arm() turn_holder_arm(right_end, turn_up && !right_lies);
 }
 
 module diffuser_angle() {
@@ -783,9 +823,7 @@ module turn_holder_print() {
             translate([0, -middle, 0]) lay() turn_holder_arm(left_end);
             translate([0, -middle, 0]) lay() turn_holder_arm(right_end);
         }
-    // One arm stands up. If only one end has a tab, that arm lies down, because
-    // a tab is stronger when its layers run along it.
-    else if (left_end != "tab" && right_end == "tab") translate([(right_extra - miter_z) / 2, 0, 0])
+    else if (right_lies) translate([(right_extra - miter_z) / 2, 0, 0])
         rotate(180) translate([-miter_z, -middle, miter_z]) rotate([0, 90, 0])
             lay() turn_holder();
     else translate([(left_extra - miter_z) / 2, -middle, 0]) lay() turn_holder();
@@ -980,6 +1018,9 @@ echo("STRIPTEASE", shown_length, body_width, body_height, diffuser_width, face,
     is_turn ? turn_reach : 0, is_turn ? miter_z : 0, shortest_run_piece);
 
 if (render_part == "holder") piece_holder_print();
+else if (render_part == "holder_support") {
+    if (!is_caps) piece_holder_print();
+}
 else if (render_part == "diffuser") piece_diffuser_print();
 else if (render_part == "holder_view") piece_holder_view();
 else if (render_part == "diffuser_view") piece_diffuser_view();
