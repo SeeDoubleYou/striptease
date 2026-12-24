@@ -81,7 +81,7 @@ dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-spac
 .segments button { min-height: 44px; padding: 0 12px; border: 0; background: none; font-weight: 600; font-size: 14px; cursor: pointer; }
 .segments button[aria-pressed="true"] { background: var(--stage-ink); color: var(--stage); }
 
-form { padding: 8px 16px 130px; }
+form { padding: 8px 16px 210px; }
 fieldset { margin: 0; padding: 18px 0 20px; border: 0; border-bottom: 1px solid var(--line); }
 legend { float: left; width: 100%; margin-bottom: 10px; padding: 0; font-size: 21px; line-height: 1.2; font-weight: 750; }
 .field { clear: both; padding: 8px 0; }
@@ -132,6 +132,10 @@ form footer .more { color: var(--ink); font-size: 16px; font-weight: 550; }
   border-top: 1px solid var(--line);
 }
 .actions button { flex: 1; min-height: 48px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 700; cursor: pointer; }
+#project { flex-basis: 100%; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+#project select { min-height: 48px; margin: 0; }
+/* The separate files come second when there is a project to download. */
+.actions #project:not([hidden]) ~ button { min-height: 44px; border: 1px solid var(--line); background: none; color: var(--ink); }
 .actions button:disabled { opacity: 0.4; cursor: default; }
 #message { flex-basis: 100%; margin: 0; color: var(--alert); font-size: 14px; font-weight: 600; }
 #message:empty { display: none; }
@@ -152,7 +156,7 @@ form footer .more { color: var(--ink); font-size: 16px; font-weight: 550; }
   #sizes { padding: 20px 28px; gap: 40px; }
   #status { inset: auto 28px 84px; }
   dd { font-size: 24px; line-height: 1.2; }
-  form { padding: 8px 28px 130px; }
+  form { padding: 8px 28px 210px; }
   .actions { left: auto; width: 400px; padding-inline: 28px; }
 }
 

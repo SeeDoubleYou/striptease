@@ -61,9 +61,13 @@
 </main>
 <div class="actions">
   <p id="message" role="alert"></p>
-  <button type="button" id="download-run" hidden disabled>Download all parts</button>
-  <button type="button" id="download-holder" disabled>Download holder</button>
-  <button type="button" id="download-diffuser" disabled>Download diffuser</button>
+  <div id="project" hidden>
+    <select id="project-printer" aria-label="Your Bambu Lab printer"></select>
+    <button type="button" id="download-project" disabled>Download Bambu project</button>
+  </div>
+  <button type="button" id="download-run" hidden disabled>Download STL files</button>
+  <button type="button" id="download-holder" disabled>Holder STL</button>
+  <button type="button" id="download-diffuser" disabled>Diffuser STL</button>
 </div>
 <script type="module" src="app.js"></script>
 </body>
