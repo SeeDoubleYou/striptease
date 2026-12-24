@@ -40,7 +40,7 @@ bed_margin = 3; // [0:0.5:20]
 corner_length = 30; // [20:1:100]
 
 /* [End caps] */
-// Which caps to make. Keep all other settings the same as for the holder. The caps then fit its left and right end: a plain end gets a short plug to glue in, a tab or slot gets the matching connector.
+// Which caps to make. Keep all other settings the same as for the holder. The caps then fit its left and right end: a cap for a plain end presses on, a tab or slot gets the matching connector. On a slim corner for a strip of 6 mm or narrower, glue the cap on a plain end.
 cap_ends = "both"; // [both:Left and right, left:Left only, right:Right only]
 // Height of the caps
 cap_cover = "diffuser"; // [diffuser:Cover holder and diffuser, holder:Cover the holder only]
@@ -89,9 +89,11 @@ round_piece_length = 175; // [50:5:300]
 /* [Fit and strength] */
 // Holder wall thickness
 wall = 1.6; // [1.2:0.1:4]
+// How far the diffuser clips reach behind the edges of the holder. Increase it if the diffuser comes off too easily. Hook one long side in first, then press the other side down.
+snap_grip = 0.5; // [0.3:0.1:0.8]
 // Gap on each side of the snap fit. Increase it if the diffuser is too tight.
 snap_clearance = 0.15; // [0.05:0.05:0.5]
-// Gap around the connector tab. Increase it if pieces do not slide together.
+// Gap around the connector tab and in the end caps. Increase it if pieces do not slide together, decrease it if a cap is loose.
 connector_clearance = 0.15; // [0.05:0.05:0.5]
 
 /* [Hidden] */
@@ -165,10 +167,13 @@ is_round = diffuser_shape == "round";
 block_tilt = profile == "block" ? tilt : 0;
 strip_clearance = 0.3;
 leg = 1; // thickness of the diffuser legs
-hook = 3; // depth of the short diffuser legs on the slim profiles
-// How far the ridge reaches into the wall. Short hooks bend less easily.
-snap_overlap = is_flat || is_corner ? 0.2 : 0.25;
-snap_inset = 1.2; // height of the ridge above the end of the leg
+hook = 3.5; // depth of the short diffuser legs on the slim profiles
+// How far the ridge reaches into the wall. Keep some wall behind the groove.
+snap_overlap = min(snap_grip, is_corner ? 1 : wall - 0.7);
+// The ridge widens over snap_lead from the end of the leg, so that it slides in.
+// The widest part is several layers high, or a printer rounds it away.
+snap_lead = 0.9;
+snap_crest = 0.4;
 screw_seat = 0.8; // material under the narrow end of the countersink
 screw_cone = (screw_head_diameter - screw_diameter) / 2;
 screw_room = screw_head_diameter + 0.4;
@@ -185,7 +190,6 @@ outer_width = slot_width + 2 * wall;
 ledge = is_flat ? floor_thickness : floor_thickness + strip_height;
 rim = ledge + (is_flat ? max(strip_height + slim_light_gap, hook + 0.1) : light_gap);
 leg_length = (is_flat ? hook : light_gap) - 0.3;
-snap_y = rim - leg_length + snap_inset;
 
 // Tilting makes the back wider: the body is filled straight down to the wall,
 // which keeps the back flat and the print free of supports.
@@ -330,11 +334,18 @@ turn_spare = min([for (size = concat(parts != "diffuser" ? [turn_holder_size] : 
 
 // End caps. A cap that takes a tab is a block with a slot in it.
 cap_wall = 2;
-cap_plug = 3; // depth of the plug in a plain end
+cap_plug = 3; // depth of the plug between the diffuser legs
+// A cap on a plain end holds on to the holder over this depth. On a slim corner a
+// peg fills the hollow behind the platform. Other profiles have no such hollow, so
+// there a lip goes around them. Small ribs press against the holder.
+cap_grip = 4;
+cap_lip = is_corner ? 0 : 1.2; // thickness
+cap_rib = 0.25;
 function cap_length(end) = cap_wall + (end == "tab" ? tab_length + connector_clearance : 0);
 cap_points = outline_points(cap_cover == "diffuser" ? face_height : 0);
-cap_x = [min([for (p = cap_points) p[0]]), max([for (p = cap_points) p[0]])];
-cap_y = [min([for (p = cap_points) p[1]]), max([for (p = cap_points) p[1]])];
+cap_edge = left_end == "plain" || right_end == "plain" ? cap_lip + connector_clearance : 0;
+cap_x = [min([for (p = cap_points) p[0]]) - cap_edge, max([for (p = cap_points) p[0]]) + cap_edge];
+cap_y = [min([for (p = cap_points) p[1]]), max([for (p = cap_points) p[1]]) + cap_edge];
 cap_count = cap_ends == "both" ? 2 : 1;
 caps_width = cap_count * (cap_x[1] - cap_x[0] + part_gap) - part_gap;
 
@@ -355,10 +366,9 @@ module block_profile() {
             translate([(outer_width - pocket_width) / 2, floor_thickness])
                 square([pocket_width, rim]);
             translate([wall, ledge]) square([slot_width, rim]);
-            // Snap grooves, slightly deeper than the ridges.
-            for (side = [0, 1])
-                translate([wall + side * slot_width, snap_y])
-                    ridge(snap_overlap + 0.1);
+            // Turned past halfway, a sloped edge would face straight down here.
+            translate([wall, rim - leg_length]) groove();
+            translate([wall + slot_width, rim - leg_length]) mirror([1, 0]) groove(block_tilt > 22.5);
         }
     }
 }
@@ -377,12 +387,7 @@ module block_diffuser_legs() {
     for (side = [0, 1]) translate([outer_width / 2, 0]) mirror([side, 0]) {
         translate([-slot_width / 2 + snap_clearance, rim - leg_length])
             square([leg, leg_length + face / 2]);
-        intersection() {
-            translate([-slot_width / 2 + snap_clearance, snap_y])
-                ridge(snap_overlap + snap_clearance);
-            translate([-outer_width / 2, 0])
-                square([(outer_width - slot_width) / 2 + snap_clearance + leg / 2, rim]);
-        }
+        translate([-slot_width / 2 + snap_clearance, rim - leg_length]) ridge();
     }
 }
 
@@ -413,9 +418,22 @@ module arc(width) {
     polygon([for (i = [-24:24]) [radius * sin(i / 24 * half), face_height - radius + radius * cos(i / 24 * half)]]);
 }
 
-// Diamond with 45 degree flanks, so it prints without supports.
-module ridge(depth) {
-    polygon([[-depth, 0], [0, depth], [depth, 0], [0, -depth]]);
+// Clip on the outside of a diffuser leg, which ends at y = 0 and has its outer
+// face on x = 0. The 45 degree flank holds the diffuser, and prints without supports.
+module ridge() {
+    depth = snap_overlap + snap_clearance;
+    top = snap_lead + snap_crest;
+    polygon([[0, 0], [-depth, snap_lead], [-depth, top], [0, top + depth], [0.3, top + depth], [0.3, 0]]);
+}
+
+// Room for the ridge in a wall with its face on x = 0. A square edge grips best,
+// but needs a holder that lies at an angle to print without supports.
+module groove(is_square = false) {
+    slack = 0.15;
+    depth = snap_overlap + 0.1;
+    top = snap_lead + snap_crest + snap_overlap + slack;
+    polygon([[0.01, 0], [0, 0], [-depth, snap_lead - slack], [-depth, is_square ? top : top - depth],
+        [0, top], [0.01, top]]);
 }
 
 // Corner profiles in their mounted position: one leg on y = 0, one on x = 0.
@@ -440,8 +458,8 @@ module corner_profile() {
         rotate(slope) {
             translate([hook_left, opening_v - hook - 0.01])
                 square([hook_right - hook_left, hook + 1]);
-            for (u = [hook_left, hook_right])
-                translate([u, opening_v - hook + snap_inset]) ridge(snap_overlap + 0.1);
+            translate([hook_left, opening_v - hook + 0.3]) groove(true);
+            translate([hook_right, opening_v - hook + 0.3]) mirror([1, 0]) groove(true);
         }
     }
 }
@@ -461,11 +479,7 @@ module corner_diffuser_legs() {
         translate([side == 0 ? hook_left : hook_right, 0]) mirror([side, 0]) {
             translate([snap_clearance, opening_v - hook + 0.3])
                 square([leg, hook - 0.3 + face / 2]);
-            intersection() {
-                translate([snap_clearance, opening_v - hook + snap_inset])
-                    ridge(snap_overlap + snap_clearance);
-                translate([-1, 0]) square([1 + snap_clearance + leg / 2, opening_v]);
-            }
+            translate([snap_clearance, opening_v - hook + 0.3]) ridge();
         }
 }
 
@@ -692,11 +706,9 @@ module cap(end, opening) {
     difference() {
         union() {
             difference() {
-                translate([0, 0, -length]) linear_extrude(length, convexity = 4) hull() {
-                    unmirrored_profile();
-                    if (cap_cover == "diffuser") diffuser_angle()
-                        if (is_corner) corner_diffuser_face(); else block_diffuser_face();
-                }
+                translate([0, 0, -length]) linear_extrude(length, convexity = 4)
+                    if (end == "plain" && !is_corner) cap_around(connector_clearance + cap_lip);
+                    else cap_outline();
                 if (end == "tab") {
                     slot();
                     // Room for the rib on the tab of a slim corner.
@@ -710,11 +722,79 @@ module cap(end, opening) {
                 tab();
                 translate([-500, -500, -cap_wall / 2]) cube(1000);
             }
-            if (end == "plain") translate([0, 0, -cap_wall / 2])
+            if (end == "plain") translate([0, 0, -cap_wall / 2]) {
                 linear_extrude(cap_wall / 2 + cap_plug) cap_plug_profile();
+                linear_extrude(cap_wall / 2 + cap_grip) cap_grip_profile();
+                // The ribs start a bit later, so that the cap finds its place first.
+                linear_extrude(cap_wall / 2 + cap_grip - 1) cap_rib_profile();
+            }
         }
         if (opening) translate([0, 0, -length - 1])
-            linear_extrude(length + cap_plug + 2) cable_profile();
+            linear_extrude(length + cap_grip + 2) cable_profile();
+    }
+}
+
+// The end of the holder, with or without the diffuser.
+module cap_outline() {
+    hull() {
+        unmirrored_profile();
+        if (cap_cover == "diffuser") diffuser_angle()
+            if (is_corner) corner_diffuser_face(); else block_diffuser_face();
+    }
+}
+
+// The outline of a block or flat profile, enlarged but still flat on the wall. A
+// cap for only the holder leaves the front free.
+module cap_around(distance) {
+    size = 4 * (block_width + block_height + face_height);
+    intersection() {
+        offset(r = distance, $fn = 32) cap_outline();
+        translate([-size, 0]) square(2 * size);
+        if (cap_cover == "holder") rotate(block_tilt) translate([-size, rim - 2 * size]) square(2 * size);
+    }
+}
+
+// The hollow between the legs and the platform of a slim corner. Its corners are
+// where the legs meet, at the long leg and at the short leg.
+hollow_v = platform_v - platform;
+hollow = [[-leg_wall, leg_wall], [(leg_wall * cos(slope) - hollow_v) / sin(slope), leg_wall],
+    [-leg_wall, (hollow_v - leg_wall * sin(slope)) / cos(slope)]];
+
+// What holds a cap on a plain end: a peg in a slim corner, else a lip.
+module cap_grip_profile() {
+    // Beside a narrow strip the hollow is too small for a useful peg.
+    if (is_corner) offset(delta = 0.6) offset(delta = -0.6 - connector_clearance) polygon(hollow);
+    else difference() {
+        cap_around(connector_clearance + cap_lip);
+        cap_around(connector_clearance);
+        // Stays open at the front if there is no diffuser to hold.
+        if (cap_cover == "holder") hull() block_profile();
+    }
+}
+
+// Rounded ribs that reach through the gap and press against the holder.
+module cap_rib_profile() {
+    radius = 0.8;
+    // Halfway each side of the hollow, pointing outward.
+    if (is_corner) intersection() {
+        for (i = [0:2]) {
+            a = hollow[i];
+            b = hollow[(i + 1) % 3];
+            out = [a[1] - b[1], b[0] - a[0]] / norm(b - a);
+            translate((a + b) / 2 - out * (radius + connector_clearance - cap_rib)) circle(radius, $fn = 24);
+        }
+        // Only where there is a peg.
+        offset(delta = cap_rib) cap_grip_profile();
+    }
+    else intersection() {
+        // Long enough to join the lip, which is further away beside a steep tilt.
+        union() {
+            translate([block_left - connector_clearance + cap_rib, rim * cos(block_tilt) / 2])
+                hull() for (x = [0, 5]) translate([-radius - x, 0]) circle(radius, $fn = 24);
+            rotate(block_tilt) translate([outer_width + connector_clearance - cap_rib, rim / 2])
+                hull() for (x = [0, 5]) translate([radius + x, 0]) circle(radius, $fn = 24);
+        }
+        cap_around(connector_clearance + cap_lip);
     }
 }
 

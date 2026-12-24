@@ -62,10 +62,10 @@ test("the diffuser snaps in without cutting into the holder or the strip", async
     assert.ok(await area(`intersection() { holder_profile(); ${diffuser} }`) < 1e-3);
     assert.ok(await area(`intersection() { strip_dummy(); ${diffuser} }`) < 1e-3);
     assert.ok(await area(`intersection() { holder_profile(); strip_dummy(); }`) < 1e-3);
-    // Pulled out by 0.5 mm, the ridges must catch on the walls.
+    // Pulled out, the ridges must catch on the walls, by more than a printer rounds away.
     const degrees = angle.profile === "flat" ? 0 : angle.tilt ?? angle.corner_tilt;
-    const lifted = `rotate(${degrees}) translate([0, 0.5]) rotate(${-degrees}) diffuser_profile();`;
-    assert.ok(await area(`intersection() { holder_profile(); ${lifted} }`) > 0.02);
+    const lifted = `rotate(${degrees}) translate([0, 0.7]) rotate(${-degrees}) diffuser_profile();`;
+    assert.ok(await area(`intersection() { holder_profile(); ${lifted} }`) > 0.2);
   }
 });
 
