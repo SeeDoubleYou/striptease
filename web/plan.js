@@ -127,7 +127,9 @@ export function assembly(run, items) {
     "ASSEMBLE", "From left to right, seen from the front:",
     ...(run.caps ? ["- left end cap"] : []), ...pieces, ...(run.caps ? ["- right end cap"] : []), "",
     "Press each slot down over the tab of the piece before it.",
+    ...(run.caps ? ["The end caps lock into the slots at both ends, without glue."] : []),
     "Some outer corners come as two halves. Glue those together.",
+    "To put on a diffuser, hook one long side in first, then press the other side down until it clicks. If it does not fit, turn it around.",
     "Print one piece first to check the fit with your printer and strip.",
   ];
 }

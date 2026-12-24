@@ -21,7 +21,7 @@ const VISIBLE = {
   cable_opening: isCaps,
   left_end: hasHolder,
   right_end: hasHolder,
-  connector_clearance: (v) => hasHolder(v) && [v.left_end, v.right_end].includes(isCaps(v) ? "tab" : "slot"),
+  connector_clearance: (v) => hasHolder(v) && [v.left_end, v.right_end].some((end) => (isCaps(v) ? end !== "slot" : end === "slot")),
   tilt: (v) => v.profile === "block",
   corner_tilt: (v) => v.profile === "corner",
   light_gap: (v) => v.profile === "block",

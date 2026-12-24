@@ -7,8 +7,9 @@ width, pick the parts you want, and export them for printing.
 
 > **Status:** three holders with a flat or rounded snap-on diffuser work, in
 > OpenSCAD and on the web page: a block, a low flat profile and a slim corner.
-> Each comes as a straight piece, as four 90° corners and with end caps. The fit
-> has not been test printed, and the model has not been uploaded to MakerWorld yet.
+> Each comes as a straight piece, as four 90° corners and with end caps. A first
+> test print showed a loose diffuser and a loose end cap. Both were redesigned, and
+> that has not been test printed yet. The model has not been uploaded to MakerWorld.
 
 ## Two ways to use it
 
@@ -87,8 +88,24 @@ The diffuser of a corner is one piece when its face is flat on the bed, and
 otherwise two halves that each snap on.
 
 End caps close the two ends of a run. Make them with the same settings as the
-holder: a plain end gets a cap with a short plug to glue in, and a tab or slot
-gets a cap with the matching connector.
+holder: a tab or slot gets a cap with the matching connector, and a plain end gets
+a cap that presses on:
+
+- On a slim corner, a peg fits in the hollow behind the strip. With strips of 6 mm
+  or narrower that hollow is too small, so glue the cap on.
+- On the other profiles, a lip goes around the holder and its diffuser. That makes
+  the cap about 1.4 mm larger on each side.
+
+## Diffuser clips
+
+Each long side of the diffuser clips behind an edge. On a slim corner, or a block
+tilted by more than 15°, an edge on the upper side would hang over the print bed. There
+the diffuser clips behind a finger next to the strip instead, so that the holder
+prints flat without supports. Such a diffuser fits only one way around.
+
+Hook one long side of the diffuser in first, then press the other side down. If it
+comes off too easily, increase `snap_grip`. If it is too tight, increase
+`snap_clearance`. A holder and its diffuser need the same values.
 
 ## Design approach
 

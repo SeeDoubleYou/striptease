@@ -14,9 +14,26 @@ test("end caps are printable and fit every kind of end", async () => {
     const diffuser = "linear_extrude(part_length) { diffuser_angle() if (is_corner) corner_diffuser_profile(); else block_diffuser_profile(); }";
     for (const other of ["unmirrored_holder();", diffuser, "linear_extrude(part_length) unmirrored_strip();"]) {
       const cut = await common(values, "caps(part_length, 0);", other);
-      assert.ok(cut < 0.01, `overlaps ${cut} mm3 with ${other}: ${label}`);
+      // The ribs on a cap for a plain end press lightly into the holder.
+      const allowed = end === "plain" && other === "unmirrored_holder();" ? 2.5 : 0.01;
+      assert.ok(cut < allowed, `overlaps ${cut} mm3 with ${other}: ${label}`);
     }
     if (end !== "plain") assert.ok(await common(values, "caps(part_length, 3.5);", "unmirrored_holder();") > 0.05, `slides off: ${label}`);
+  }
+});
+
+test("a cap on a plain end stays in line with the holder", async () => {
+  for (const angle of ANGLES) for (const custom_strip_width of [8, 10, 30]) for (const cap_cover of options("cap_cover")) {
+    const values = { piece: "caps", ...angle, custom_strip_width, cap_cover, cap_ends: "left", custom_length: 60 };
+    const overlap = (x, y) => common(values, `translate([${x}, ${y}, 0]) caps(part_length, 0);`, "unmirrored_holder();");
+    const label = JSON.stringify(values);
+    const seated = await overlap(0, 0);
+    assert.ok(seated > 0.02, `no grip: ${label}`);
+    // The wall itself keeps a cap with a lip from moving to the back.
+    for (const [x, y] of [[0.5, 0], [-0.5, 0], ...(angle.profile === "corner" ? [[0, 0.5], [0, -0.5]] : [])]) {
+      const moved = await overlap(x, y);
+      assert.ok(moved > seated + 0.5, `moves by ${x}, ${y} (${seated} to ${moved}): ${label}`);
+    }
   }
 });
 

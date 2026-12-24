@@ -67,7 +67,7 @@ export async function checkPart(values, part) {
 // Area of the faces that hang over more than 45 degrees above the bed. The snap
 // grooves are left out: they are too shallow to need supports.
 export async function overhang(values, part) {
-  const smooth = source.replace("module ridge(depth) {", "module ridge(depth) if (false) {");
+  const smooth = source.replace("module groove(", "module groove() {}\nmodule unused_groove(");
   return overhangingArea(readStl((await render(values, part, smooth)).stl));
 }
 
